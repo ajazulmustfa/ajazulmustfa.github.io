@@ -1,0 +1,15 @@
+AJAZUL MUSTFA
+Golang Backend Software Developer
+
+Professional experience
+Evozone Technolab Pvt Ltd — Software Developer, API team (June 2024–present)
+- Developed more than 50 APIs in a sports gaming API ecosystem.
+- Reduced Player Stats API latency by approximately 30% using SQL optimization and caching.
+- Worked on SQL injection remediation, parameterized queries, schema validation and API tests.
+
+Technical stack
+Go, MySQL, Redis, Docker, Kubernetes, Git, REST APIs, Linux, AWS EC2 (hands-on).
+
+Contact: ajazulmustfa@gmail.com
+
+This is a profile summary, not a complete resume.
