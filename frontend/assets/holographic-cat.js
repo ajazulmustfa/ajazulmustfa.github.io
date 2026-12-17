@@ -1,8 +1,8 @@
 async function start(){
 if(matchMedia('(prefers-reduced-motion: reduce), (pointer: coarse)').matches)return;
-const T=await import('https://esm.sh/three@0.170.0');
-const {GLTFLoader}=await import('https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js');
-const g=await new GLTFLoader().loadAsync(new URL('./maine-coon-cat-rigged.glb',import.meta.url).href);
+const url=new URL('./maine-coon-cat-rigged.glb',import.meta.url).href;
+const [T,{GLTFLoader},buffer]=await Promise.all([import('https://esm.sh/three@0.170.0'),import('https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js'),fetch(url).then(r=>{if(!r.ok)throw Error('Cat model HTTP '+r.status);return r.arrayBuffer();})]);
+const g=await new GLTFLoader().parseAsync(buffer,new URL('.',url).href);
 const r=new T.WebGLRenderer({alpha:true,antialias:true});r.setPixelRatio(Math.min(devicePixelRatio,1.5));
 Object.assign(r.domElement.style,{position:'fixed',inset:'0',pointerEvents:'none',zIndex:'30'});r.domElement.setAttribute('aria-hidden','true');document.body.append(r.domElement);
 const s=new T.Scene(),c=new T.OrthographicCamera(-1,1,1,-1,.1,2000);c.position.z=500;
