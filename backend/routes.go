@@ -6,6 +6,8 @@ import (
 )
 
 func RegisterRoutes(app *models.Application) {
+ app.Router.HandleFunc("POST /api/v1/contact", handlers.Contact)
+ app.Router.HandleFunc("OPTIONS /api/v1/contact", handlers.Contact)
  app.Router.HandleFunc("GET /api/v1/health", handlers.Health)
  app.Router.HandleFunc("GET /api/v1/profile", handlers.GetProfile)
  app.Router.HandleFunc("GET /api/v1/social-links", handlers.GetSocialLinks)
