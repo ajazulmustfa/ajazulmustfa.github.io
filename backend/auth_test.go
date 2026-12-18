@@ -1,0 +1,248 @@
+package main
+
+import (
+	"bytes"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/bcrypt"
+
+	"portfolio/models"
+)
+
+const testEmail = "admin@example.com"
+const testPassword = "test-only-admin-password"
+
+func configureAuth(t *testing.T) []byte {
+	t.Helper()
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(testPassword), 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := make([]byte, 32)
+	if _, err := rand.Read(key); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("ADMIN_EMAIL", testEmail)
+	t.Setenv("ADMIN_PASSWORD_HASH", string(hash))
+	t.Setenv("JWT_SECRET", base64.StdEncoding.EncodeToString(key))
+	return key
+}
+
+func authRequest(router http.Handler, method, path, token, body string) *httptest.ResponseRecorder {
+	request := httptest.NewRequest(method, path, strings.NewReader(body))
+	if token != "" {
+		request.Header.Set("Authorization", "Bearer "+token)
+	}
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	return response
+}
+
+func login(t *testing.T, router http.Handler) string {
+	t.Helper()
+	body, _ := json.Marshal(models.LoginRequest{Email: testEmail, Password: testPassword})
+	response := authRequest(router, http.MethodPost, "/api/v1/auth/login", "", string(body))
+	if response.Code != http.StatusOK {
+		t.Fatalf("login HTTP %d: %s", response.Code, response.Body)
+	}
+	if response.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal("login response permits caching")
+	}
+	var token models.TokenResponse
+	if err := json.Unmarshal(response.Body.Bytes(), &token); err != nil {
+		t.Fatal(err)
+	}
+	if token.AccessToken == "" || token.TokenType != "Bearer" || token.ExpiresIn != 900 {
+		t.Fatalf("invalid token response: %+v", token)
+	}
+	return token.AccessToken
+}
+
+func TestAuthFlow(t *testing.T) {
+	configureAuth(t)
+	router := NewRouter(fakeSender)
+
+	// The portfolio remains public.
+	if result := authRequest(router, http.MethodGet, "/api/v1/profile", "", ""); result.Code != http.StatusOK {
+		t.Fatalf("public profile HTTP %d", result.Code)
+	}
+
+	const adminPath = "/api/v1/admin/overview"
+	if result := authRequest(router, http.MethodGet, adminPath, "", ""); result.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated admin HTTP %d", result.Code)
+	}
+
+	wrong := `{"email":"admin@example.com","password":"wrong-password"}`
+	if result := authRequest(router, http.MethodPost, "/api/v1/auth/login", "", wrong); result.Code != http.StatusUnauthorized {
+		t.Fatalf("wrong credentials HTTP %d", result.Code)
+	}
+
+	// A caller cannot supply their own role in the login request.
+	roleInjection := `{"email":"admin@example.com","password":"test-only-admin-password","role":"admin"}`
+	if result := authRequest(router, http.MethodPost, "/api/v1/auth/login", "", roleInjection); result.Code != http.StatusBadRequest {
+		t.Fatalf("unexpected role accepted: HTTP %d", result.Code)
+	}
+
+	token := login(t, router)
+	me := authRequest(router, http.MethodGet, "/api/v1/auth/me", token, "")
+	if me.Code != http.StatusOK {
+		t.Fatalf("me HTTP %d: %s", me.Code, me.Body)
+	}
+	var user models.AuthUser
+	if err := json.Unmarshal(me.Body.Bytes(), &user); err != nil || user.Email != testEmail || user.Role != "admin" {
+		t.Fatalf("unexpected identity: %+v", user)
+	}
+
+	overview := authRequest(router, http.MethodGet, adminPath, token, "")
+	if overview.Code != http.StatusOK || !bytes.Contains(overview.Body.Bytes(), []byte("project_count")) {
+		t.Fatalf("admin overview HTTP %d: %s", overview.Code, overview.Body)
+	}
+	if bytes.Contains(overview.Body.Bytes(), []byte("JWT_SECRET")) || bytes.Contains(overview.Body.Bytes(), []byte("password")) {
+		t.Fatal("private configuration leaked")
+	}
+
+	logout := authRequest(router, http.MethodPost, "/api/v1/auth/logout", token, "")
+	if logout.Code != http.StatusNoContent {
+		t.Fatalf("logout HTTP %d: %s", logout.Code, logout.Body)
+	}
+	if result := authRequest(router, http.MethodGet, adminPath, token, ""); result.Code != http.StatusUnauthorized {
+		t.Fatalf("revoked token accepted: HTTP %d", result.Code)
+	}
+
+	// Revoking one token does not revoke a second, independently issued token.
+	secondToken := login(t, router)
+	if result := authRequest(router, http.MethodGet, adminPath, secondToken, ""); result.Code != http.StatusOK {
+		t.Fatalf("new token HTTP %d", result.Code)
+	}
+}
+
+func signedToken(t *testing.T, key []byte, claims models.Claims, method jwt.SigningMethod) string {
+	t.Helper()
+	token, err := jwt.NewWithClaims(method, claims).SignedString(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return token
+}
+
+func TestAuthorizationAndTokenValidation(t *testing.T) {
+	key := configureAuth(t)
+	router := NewRouter(fakeSender)
+	now := time.Now()
+
+	validClaims := models.Claims{
+		Role: "admin",
+		RegisteredClaims: jwt.RegisteredClaims{
+			Issuer:    "portfolio-api",
+			Subject:   testEmail,
+			Audience:  jwt.ClaimStrings{"portfolio-admin"},
+			ID:        "test-id",
+			IssuedAt:  jwt.NewNumericDate(now.Add(-time.Minute)),
+			NotBefore: jwt.NewNumericDate(now.Add(-time.Minute)),
+			ExpiresAt: jwt.NewNumericDate(now.Add(time.Minute)),
+		},
+	}
+
+	viewerClaims := validClaims
+	viewerClaims.Role = "viewer"
+	viewerToken := signedToken(t, key, viewerClaims, jwt.SigningMethodHS256)
+	if result := authRequest(router, http.MethodGet, "/api/v1/auth/me", viewerToken, ""); result.Code != http.StatusOK {
+		t.Fatalf("viewer authentication HTTP %d", result.Code)
+	}
+	if result := authRequest(router, http.MethodGet, "/api/v1/admin/overview", viewerToken, ""); result.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for viewer, got %d", result.Code)
+	}
+
+	tests := []struct {
+		name   string
+		mutate func(*models.Claims)
+	}{
+		{"expired", func(c *models.Claims) { c.ExpiresAt = jwt.NewNumericDate(now.Add(-time.Second)) }},
+		{"missing expiry", func(c *models.Claims) { c.ExpiresAt = nil }},
+		{"future not-before", func(c *models.Claims) { c.NotBefore = jwt.NewNumericDate(now.Add(time.Hour)) }},
+		{"missing not-before", func(c *models.Claims) { c.NotBefore = nil }},
+		{"wrong issuer", func(c *models.Claims) { c.Issuer = "other-service" }},
+		{"wrong audience", func(c *models.Claims) { c.Audience = jwt.ClaimStrings{"other-service"} }},
+		{"wrong subject", func(c *models.Claims) { c.Subject = "other@example.com" }},
+		{"missing token ID", func(c *models.Claims) { c.ID = "" }},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			claims := validClaims
+			test.mutate(&claims)
+			token := signedToken(t, key, claims, jwt.SigningMethodHS256)
+			if result := authRequest(router, http.MethodGet, "/api/v1/admin/overview", token, ""); result.Code != http.StatusUnauthorized {
+				t.Fatalf("invalid token HTTP %d", result.Code)
+			}
+		})
+	}
+
+	wrongKey := make([]byte, 32)
+	if _, err := rand.Read(wrongKey); err != nil {
+		t.Fatal(err)
+	}
+	tokens := []string{
+		"not-a-jwt",
+		signedToken(t, wrongKey, validClaims, jwt.SigningMethodHS256),
+		signedToken(t, key, validClaims, jwt.SigningMethodHS384),
+	}
+	for _, token := range tokens {
+		if result := authRequest(router, http.MethodGet, "/api/v1/admin/overview", token, ""); result.Code != http.StatusUnauthorized {
+			t.Fatalf("invalid signature or algorithm HTTP %d", result.Code)
+		}
+	}
+}
+
+func TestDisabledAuthAndLoginRateLimit(t *testing.T) {
+	t.Setenv("ADMIN_EMAIL", "")
+	t.Setenv("ADMIN_PASSWORD_HASH", "")
+	t.Setenv("JWT_SECRET", "")
+	router := NewRouter(fakeSender)
+
+	if result := authRequest(router, http.MethodPost, "/api/v1/auth/login", "", "{}"); result.Code != http.StatusServiceUnavailable {
+		t.Fatalf("unconfigured auth HTTP %d", result.Code)
+	}
+	if result := authRequest(router, http.MethodGet, "/api/v1/admin/overview", "fake", ""); result.Code != http.StatusUnauthorized {
+		t.Fatalf("disabled auth exposed admin HTTP %d", result.Code)
+	}
+
+	configureAuth(t)
+	router = NewRouter(fakeSender)
+	for i := 0; i < 8; i++ {
+		result := authRequest(router, http.MethodPost, "/api/v1/auth/login", "", `{"email":"admin@example.com","password":"bad"}`)
+		if result.Code != http.StatusUnauthorized {
+			t.Fatalf("attempt %d HTTP %d", i, result.Code)
+		}
+	}
+	result := authRequest(router, http.MethodPost, "/api/v1/auth/login", "", "{}")
+	if result.Code != http.StatusTooManyRequests || result.Header().Get("Retry-After") == "" {
+		t.Fatalf("login limit HTTP %d", result.Code)
+	}
+}
+
+func TestAuthorizationCORS(t *testing.T) {
+	t.Setenv("CONTACT_ALLOWED_ORIGIN", "https://ajazulmustfa.github.io")
+	router := NewRouter(fakeSender)
+
+	request := httptest.NewRequest(http.MethodOptions, "/api/v1/admin/overview", nil)
+	request.Header.Set("Origin", "https://ajazulmustfa.github.io")
+	request.Header.Set("Access-Control-Request-Method", "GET")
+	request.Header.Set("Access-Control-Request-Headers", "Authorization")
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+
+	if response.Code != http.StatusNoContent || !strings.Contains(response.Header().Get("Access-Control-Allow-Headers"), "Authorization") {
+		t.Fatalf("admin preflight HTTP %d: %v", response.Code, response.Header())
+	}
+}

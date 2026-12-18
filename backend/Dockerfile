@@ -1,6 +1,7 @@
-FROM golang:1.24-alpine AS build
+FROM golang:1.25-alpine AS build
 WORKDIR /app
 COPY . .
+RUN go mod tidy && go mod verify
 RUN CGO_ENABLED=0 go build -o /server .
 FROM alpine:3.22
 COPY --from=build /server /server

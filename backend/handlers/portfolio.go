@@ -2,49 +2,52 @@ package handlers
 
 import (
 	"net/http"
+
+	"github.com/gin-gonic/gin"
+
 	"portfolio/repository"
 	"portfolio/services"
 	"portfolio/utils"
 )
 
-func GetProfile(w http.ResponseWriter, r *http.Request) {
-	utils.JSON(w, http.StatusOK, repository.Profile())
+func GetProfile(c *gin.Context) {
+	c.JSON(http.StatusOK, repository.Profile())
 }
 
-func GetExperience(w http.ResponseWriter, r *http.Request) {
-	utils.JSON(w, http.StatusOK, repository.Experience())
+func GetExperience(c *gin.Context) {
+	c.JSON(http.StatusOK, repository.Experience())
 }
 
-func GetSkills(w http.ResponseWriter, r *http.Request) {
-	utils.JSON(w, http.StatusOK, repository.Skills())
+func GetSkills(c *gin.Context) {
+	c.JSON(http.StatusOK, repository.Skills())
 }
 
-func GetSocialLinks(w http.ResponseWriter, r *http.Request) {
-	utils.JSON(w, http.StatusOK, repository.SocialLinks())
+func GetSocialLinks(c *gin.Context) {
+	c.JSON(http.StatusOK, repository.SocialLinks())
 }
 
-func GetExpertise(w http.ResponseWriter, r *http.Request) {
-	utils.JSON(w, http.StatusOK, repository.Expertise())
+func GetExpertise(c *gin.Context) {
+	c.JSON(http.StatusOK, repository.Expertise())
 }
 
-func GetContactTypes(w http.ResponseWriter, r *http.Request) {
-	utils.JSON(w, http.StatusOK, repository.ContactTypes())
+func GetContactTypes(c *gin.Context) {
+	c.JSON(http.StatusOK, repository.ContactTypes())
 }
 
-func GetProjects(w http.ResponseWriter, r *http.Request) {
-	projects, err := services.GetProjects(r.URL.Query().Get("type"))
+func GetProjects(c *gin.Context) {
+	projects, err := services.GetProjects(c.Query("type"))
 	if err != nil {
-		utils.Error(w, http.StatusBadRequest, err.Error())
+		utils.Error(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	utils.JSON(w, http.StatusOK, projects)
+	c.JSON(http.StatusOK, projects)
 }
 
-func GetProject(w http.ResponseWriter, r *http.Request) {
-	project, found := services.GetProject(r.PathValue("id"))
+func GetProject(c *gin.Context) {
+	project, found := services.GetProject(c.Param("id"))
 	if !found {
-		utils.Error(w, http.StatusNotFound, "Project not found")
+		utils.Error(c, http.StatusNotFound, "Project not found")
 		return
 	}
-	utils.JSON(w, http.StatusOK, project)
+	c.JSON(http.StatusOK, project)
 }
