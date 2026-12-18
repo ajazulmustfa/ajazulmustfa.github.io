@@ -9,14 +9,25 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: backend/go.mod
           cache: false
-      - run: go test ./...
-      - run: go vet ./...
+      - name: Test Go APIs
+        working-directory: backend
+        run: |
+          go test -race ./...
+          go vet ./...
+          go run . -export ../frontend/api-data
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check JavaScript source
+        run: |
+          for file in frontend/js/*.js frontend/assets/holographic-cat.js; do
+            node --check "$file"
+          done
+      - name: Test frontend API client
+        run: node --test tests/api.test.mjs

@@ -4,3 +4,6 @@
 node_modules/
 backend/server
 backend/portfolio
+
+
+frontend/api-data/

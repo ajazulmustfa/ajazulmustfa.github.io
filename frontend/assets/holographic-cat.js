@@ -1,23 +1,141 @@
-async function start(){
-if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-const mobile=matchMedia('(pointer: coarse)').matches;
-async function modelBuffer(url){let cache;try{if('caches' in window){cache=await caches.open('portfolio-cat-model-v1');const hit=await cache.match(url);if(hit)return await hit.arrayBuffer();}}catch{}const response=await fetch(url);if(!response.ok)throw Error('Cat model HTTP '+response.status);if(cache){cache.put(url,response.clone()).catch(()=>{});}return response.arrayBuffer();}
-const url=new URL('./maine-coon-cat-rigged.glb',import.meta.url).href;
-const [T,{GLTFLoader},buffer]=await Promise.all([import('https://esm.sh/three@0.170.0'),import('https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js'),modelBuffer(url)]);
-const g=await new GLTFLoader().parseAsync(buffer,new URL('.',url).href);
-const r=new T.WebGLRenderer({alpha:true,antialias:!mobile});r.setPixelRatio(Math.min(devicePixelRatio,mobile?1:1.5));
-Object.assign(r.domElement.style,{position:'fixed',inset:'0',pointerEvents:'none',zIndex:'30'});r.domElement.setAttribute('aria-hidden','true');document.body.append(r.domElement);
-const s=new T.Scene(),c=new T.OrthographicCamera(-1,1,1,-1,.1,2000);c.position.z=500;
-function resize(){r.setSize(innerWidth,innerHeight);Object.assign(c,{left:-innerWidth/2,right:innerWidth/2,top:innerHeight/2,bottom:-innerHeight/2});c.updateProjectionMatrix();}resize();addEventListener('resize',resize);
-s.add(new T.HemisphereLight(0xdffaff,0x26364a,2));const l=new T.DirectionalLight(0x77ddff,3);l.position.set(100,200,300);s.add(l);
-const cat=g.scene,b=new T.Box3().setFromObject(cat),v=b.getSize(new T.Vector3()),p=new T.Group(),body=new T.Group();body.add(cat);cat.position.sub(b.getCenter(new T.Vector3()));body.scale.setScalar((mobile?100:145)/Math.max(v.x,v.y,v.z));p.add(body);s.add(p);body.rotation.x=.18;
-cat.traverse(o=>{if(o.isMesh)for(const m of [].concat(o.material)){if(m.emissive){m.emissive.setHex(0x07566b);m.emissiveIntensity=.25;}}});
-const mix=new T.AnimationMixer(cat);let action;function play(n){const clip=g.animations.find(a=>a.name.toLowerCase().includes(n))||g.animations.find(a=>/idle/i.test(a.name))||g.animations[0];if(!clip)return;const a=mix.clipAction(clip);if(a===action)return;action?.fadeOut(.25);a.reset().fadeIn(.25).play();action=a;}
-let x=innerWidth/2-100,y=-innerHeight/2+100,tx=x,ty=y,last=performance.now(),reaction=0;
-function follow(e){tx=Math.max(-innerWidth/2+75,Math.min(innerWidth/2-75,e.clientX-innerWidth/2-65));ty=Math.max(-innerHeight/2+75,Math.min(innerHeight/2-75,innerHeight/2-e.clientY-45));last=performance.now();}
-addEventListener('pointermove',follow,{passive:true});
-if(mobile)addEventListener('pointerdown',follow,{passive:true});
-addEventListener('click',e=>{if(Math.hypot(e.clientX-innerWidth/2-x,innerHeight/2-e.clientY-y)<130)reaction=performance.now()+1800;});
-let previous=performance.now();r.setAnimationLoop(()=>{const now=performance.now();if(document.hidden){previous=now;return;}if(mobile&&now-previous<32)return;const dt=Math.min((now-previous)/1000,.05);previous=now;const dx=tx-x,dy=ty-y,d=Math.hypot(dx,dy);if(d>35){const step=Math.min(d-35,(d>180?240:100)*dt);x+=dx/d*step;y+=dy/d*step;const a=dx>0?Math.PI/2:-Math.PI/2;body.rotation.y+=Math.atan2(Math.sin(a-body.rotation.y),Math.cos(a-body.rotation.y))*Math.min(1,dt*7);}play(now<reaction?'cute':d>180?'run':d>35?'walk':now-last>12000?'sleep':'idle');p.position.set(x,y,0);mix.update(dt);r.render(s,c);if(!window.portfolioCatReady){window.portfolioCatReady=true;window.dispatchEvent(new Event('portfolio-cat-ready'));}});
+// The 3D cat is a visual effect. Rendering and pointer tracking belong in the browser.
+async function startCat() {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+  const mobile = matchMedia("(pointer: coarse)").matches;
+  const modelURL = new URL("./maine-coon-cat-rigged.glb", import.meta.url).href;
+  const [THREE, { GLTFLoader }] = await Promise.all([
+    import("https://esm.sh/three@0.170.0"),
+    import("https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js"),
+  ]);
+  const model = await new GLTFLoader().loadAsync(modelURL);
+
+  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: !mobile });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1 : 1.5));
+  Object.assign(renderer.domElement.style, {
+    position: "fixed",
+    inset: "0",
+    pointerEvents: "none",
+    zIndex: "30",
+  });
+  renderer.domElement.setAttribute("aria-hidden", "true");
+  document.body.append(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 2000);
+  camera.position.z = 500;
+
+  function resize() {
+    renderer.setSize(innerWidth, innerHeight);
+    Object.assign(camera, {
+      left: -innerWidth / 2,
+      right: innerWidth / 2,
+      top: innerHeight / 2,
+      bottom: -innerHeight / 2,
+    });
+    camera.updateProjectionMatrix();
+  }
+  resize();
+  addEventListener("resize", resize);
+
+  scene.add(new THREE.HemisphereLight(0xdffaff, 0x26364a, 2));
+  const light = new THREE.DirectionalLight(0x77ddff, 3);
+  light.position.set(100, 200, 300);
+  scene.add(light);
+
+  const cat = model.scene;
+  const bounds = new THREE.Box3().setFromObject(cat);
+  const size = bounds.getSize(new THREE.Vector3());
+  const position = new THREE.Group();
+  const body = new THREE.Group();
+  body.add(cat);
+  cat.position.sub(bounds.getCenter(new THREE.Vector3()));
+  body.scale.setScalar((mobile ? 100 : 145) / Math.max(size.x, size.y, size.z));
+  body.rotation.x = .18;
+  position.add(body);
+  scene.add(position);
+
+  cat.traverse(object => {
+    if (!object.isMesh) return;
+    for (const material of [].concat(object.material)) {
+      if (material.emissive) {
+        material.emissive.setHex(0x07566b);
+        material.emissiveIntensity = .25;
+      }
+    }
+  });
+
+  const mixer = new THREE.AnimationMixer(cat);
+  let currentAction;
+  function play(name) {
+    const clip = model.animations.find(item => item.name.toLowerCase().includes(name))
+      || model.animations.find(item => /idle/i.test(item.name))
+      || model.animations[0];
+    if (!clip) return;
+
+    const action = mixer.clipAction(clip);
+    if (action === currentAction) return;
+    currentAction?.fadeOut(.25);
+    action.reset().fadeIn(.25).play();
+    currentAction = action;
+  }
+
+  let x = innerWidth / 2 - 100;
+  let y = -innerHeight / 2 + 100;
+  let targetX = x;
+  let targetY = y;
+  let lastMovement = performance.now();
+  let reactionUntil = 0;
+
+  function follow(event) {
+    targetX = Math.max(-innerWidth / 2 + 75, Math.min(innerWidth / 2 - 75, event.clientX - innerWidth / 2 - 65));
+    targetY = Math.max(-innerHeight / 2 + 75, Math.min(innerHeight / 2 - 75, innerHeight / 2 - event.clientY - 45));
+    lastMovement = performance.now();
+  }
+
+  addEventListener("pointermove", follow, { passive: true });
+  if (mobile) addEventListener("pointerdown", follow, { passive: true });
+
+  addEventListener("click", event => {
+    if (Math.hypot(event.clientX - innerWidth / 2 - x, innerHeight / 2 - event.clientY - y) < 130) {
+      reactionUntil = performance.now() + 1800;
+    }
+  });
+
+  let previousFrame = performance.now();
+  renderer.setAnimationLoop(() => {
+    const now = performance.now();
+    if (document.hidden) {
+      previousFrame = now;
+      return;
+    }
+    if (mobile && now - previousFrame < 32) return;
+
+    const delta = Math.min((now - previousFrame) / 1000, .05);
+    previousFrame = now;
+    const dx = targetX - x;
+    const dy = targetY - y;
+    const distance = Math.hypot(dx, dy);
+
+    if (distance > 35) {
+      const step = Math.min(distance - 35, (distance > 180 ? 240 : 100) * delta);
+      x += dx / distance * step;
+      y += dy / distance * step;
+      const direction = dx > 0 ? Math.PI / 2 : -Math.PI / 2;
+      const difference = direction - body.rotation.y;
+      body.rotation.y += Math.atan2(Math.sin(difference), Math.cos(difference)) * Math.min(1, delta * 7);
+    }
+
+    if (now < reactionUntil) play("cute");
+    else if (distance > 180) play("run");
+    else if (distance > 35) play("walk");
+    else if (now - lastMovement > 12000) play("sleep");
+    else play("idle");
+
+    position.position.set(x, y, 0);
+    mixer.update(delta);
+    renderer.render(scene, camera);
+  });
 }
-start().catch(e=>console.warn('3D companion unavailable',e));
+
+startCat().catch(error => console.warn("3D companion unavailable:", error.message));
