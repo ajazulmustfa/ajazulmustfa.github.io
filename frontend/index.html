@@ -1,3 +1,205 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="theme-color" content="#080b16"/><meta name="description" content="Ajazul Mustfa is a Go backend engineer building reliable APIs, database performance improvements and cloud-native applications."/><title>Ajazul Mustfa — Backend Engineer</title><link rel="icon" href="./favicon.svg"/>  <link rel="preconnect" href="https://esm.sh" crossorigin/><link rel="modulepreload" href="https://esm.sh/three@0.170.0" crossorigin/><link rel="modulepreload" href="https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js" crossorigin/><link rel="preload" href="./assets/maine-coon-cat-rigged.glb" as="fetch" crossorigin/><script type="module" src="./assets/holographic-cat.js"></script><script type="module" crossorigin src="./assets/index-dyvnEKr6.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-Du3-Gux0.css">
-<script src="./assets/contact-config.js"></script></head><body><div id="root"></div><script type="module" src="./assets/scroll-reveal.js"></script></body></html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0b10">
+  <meta name="description" content="Ajazul Mustfa is a Go backend engineer building reliable APIs, database performance improvements and cloud-native applications.">
+  <title>Ajazul Mustfa — Backend Engineer</title>
+  <link rel="icon" href="./favicon.svg">
+  <link rel="stylesheet" href="./css/style.css">
+  <script src="./js/config.js"></script>
+  <script type="module" src="./js/app.js"></script>
+  <script type="module" src="./assets/holographic-cat.js"></script>
+</head>
+<body>
+  <div class="site">
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="header">
+      <div class="nav-wrap">
+        <a class="brand" href="#home">
+          <span class="wordmark">id7m<span>.</span></span>
+          <span class="brand-name" data-name></span>
+        </a>
+        <nav class="nav" id="navigation" aria-label="Main navigation">
+          <a href="#home">Home</a>
+          <a href="#work">Work</a>
+          <a href="#experience">Experience</a>
+          <a href="#services">Expertise</a>
+          <a href="#contact">Contact</a>
+        </nav>
+        <div class="nav-actions">
+          <a class="btn small secondary desktop-hire" href="#contact">Let's talk</a>
+          <button class="icon-btn mobile-toggle" id="menu-toggle" aria-label="Toggle navigation" aria-expanded="false" aria-controls="navigation">☰</button>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <div id="load-status" class="container load-status" role="status">Loading portfolio…</div>
+      <noscript><p class="container load-status">Please enable JavaScript to display the portfolio.</p></noscript>
+      <section class="studio-hero" id="home">
+        <picture class="studio-frame">
+          <source media="(max-width: 700px)" srcset="./images/studio-720.webp">
+          <img src="./images/studio-1440.webp" alt="Illustrative studio desk with a code editor, keyboard and notebook" fetchpriority="high" width="1440" height="960">
+        </picture>
+        <div class="studio-shade" aria-hidden="true"></div>
+        <div class="container studio-layout">
+          <div class="hero-copy">
+            <p class="availability"><span></span><span id="availability"></span></p>
+            <h1><span id="first-name"></span><br><em id="last-name"></em><span class="name-dot">.</span></h1>
+            <div class="role">
+              <span class="sr-only" id="role-label"></span>
+              <span class="typing" aria-hidden="true"><span id="role-text"></span><span class="caret">|</span></span>
+            </div>
+            <p class="hero-desc" id="profile-description"></p>
+            <div class="hero-actions">
+              <a class="btn primary" href="#work">↗ View my work</a>
+              <a class="btn secondary" href="#contact">✉ Get in touch</a>
+            </div>
+          </div>
+          <p class="location-caption" id="location"></p>
+        </div>
+      </section>
+
+      <section class="metrics container" id="metrics" aria-label="Career highlights"></section>
+
+      <section class="section container" id="work">
+        <div class="section-heading">
+          <p class="eyebrow">PORTFOLIO</p>
+          <h2>Selected work</h2>
+        </div>
+        <div class="filter" id="project-filters" aria-label="Filter projects"></div>
+        <p id="project-status" class="note" role="status" hidden></p>
+        <div class="project-grid" id="project-grid"></div>
+      </section>
+
+      <section class="section about-section" id="experience">
+        <div class="container about-grid">
+          <div class="about-copy">
+            <p class="eyebrow">ABOUT ME</p>
+            <h2>Professional experience</h2>
+            <div id="about-text"></div>
+            <a class="btn secondary" id="resume-link" download="Ajazul-Mustfa-Resume.pdf" hidden>↓ Download Resume (PDF)</a>
+          </div>
+          <div class="timeline-card">
+            <p class="eyebrow">EXPERIENCE</p>
+            <div class="timeline">
+              <span class="timeline-dot"></span>
+              <p class="timeline-date" id="experience-period"></p>
+              <h3 id="experience-role"></h3>
+              <p class="company" id="company"></p>
+              <ul id="responsibilities"></ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section container stack-section">
+        <div class="section-heading">
+          <p class="eyebrow">TOOLKIT</p>
+          <h2>Tools I work with</h2>
+        </div>
+        <div class="stack-grid" id="skill-grid"></div>
+      </section>
+
+      <section class="section container" id="services">
+        <div class="section-heading">
+          <p class="eyebrow">ENGINEERING EXPERTISE</p>
+          <h2>Core engineering strengths</h2>
+        </div>
+        <div class="service-grid" id="expertise-grid"></div>
+      </section>
+
+      <section class="section contact-section" id="contact">
+        <div class="container contact-grid">
+          <div class="contact-copy">
+            <p class="eyebrow">GET IN TOUCH</p>
+            <h2>Hiring a backend<br>engineer<span class="gradient-text">?</span></h2>
+            <p class="muted">I'm interested in full-time backend engineering roles focused on Go, scalable APIs and reliable systems.</p>
+            <a class="email-link" id="email-link"></a>
+            <button class="text-link copy" id="copy-email" type="button">Copy email address</button>
+            <div class="socials" id="social-links"></div>
+          </div>
+          <form class="contact-form" id="contact-form">
+            <h3>Recruiter &amp; hiring inquiries</h3>
+            <div class="form-row">
+              <label>Your name
+                <input name="name" autocomplete="name" placeholder="Jane Doe" required maxlength="120">
+              </label>
+              <label>Email
+                <input name="email" type="email" autocomplete="email" placeholder="you@example.com" required maxlength="254">
+              </label>
+            </div>
+            <label>I'm interested in
+              <select name="type" required id="contact-type"></select>
+            </label>
+            <label>Role details
+              <textarea name="message" rows="5" placeholder="Share the role, team and location..." required maxlength="5000"></textarea>
+            </label>
+            <button class="btn primary full" type="submit" id="send-message" disabled>Send message ✉</button>
+            <p class="note" id="contact-note">Loading contact information…</p>
+            <p class="status-message" id="contact-status" role="status" hidden></p>
+          </form>
+        </div>
+      </section>
+    </main>
+
+    <footer class="container footer">
+      <a class="brand" href="#home">
+        <span class="wordmark">id7m<span>.</span></span>
+        <span class="brand-name" data-name></span>
+      </a>
+      <span>© <span id="year"></span> <span data-name></span></span>
+      <a href="#home">Back to top ↑</a>
+    </footer>
+  </div>
+
+  <dialog class="project-dialog" id="project-dialog" aria-labelledby="case-study-title">
+    <div class="modal-inner">
+      <button class="icon-btn close" id="close-dialog" aria-label="Close project details">×</button>
+      <div class="preview" id="case-preview">
+        <img id="case-image" alt="">
+        <div class="case-metric"><strong id="case-metric"></strong><span id="case-metric-label"></span></div>
+      </div>
+      <p class="eyebrow" id="case-category"></p>
+      <h2 id="case-study-title"></h2>
+      <p class="muted" id="case-description"></p>
+      <h3>What I worked on</h3>
+      <ul id="case-details"></ul>
+      <div class="tags" id="case-tags"></div>
+      <p class="note" id="case-note"></p>
+    </div>
+  </dialog>
+
+  <template id="metric-template">
+    <div><strong></strong><span></span></div>
+  </template>
+  <template id="project-template">
+    <article class="project-card">
+      <div class="cover"><img alt="" loading="lazy" width="760" height="380"></div>
+      <div class="project-body">
+        <p class="project-category"></p>
+        <h3></h3>
+        <p class="project-description"></p>
+        <div class="tags"></div>
+        <button class="text-link" type="button">Read case study →</button>
+      </div>
+    </article>
+  </template>
+  <template id="skill-template">
+    <div class="stack-item">
+      <span class="stack-symbol"></span>
+      <div><strong></strong><small></small></div>
+    </div>
+  </template>
+  <template id="expertise-template">
+    <article class="service-card">
+      <span class="service-icon" aria-hidden="true"></span>
+      <h3></h3>
+      <p></p>
+      <button class="text-link" type="button">Discuss this expertise →</button>
+    </article>
+  </template>
+</body>
+</html>

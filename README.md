@@ -1,7 +1,76 @@
 # Ajazul Mustfa portfolio
 
-Frontend: existing compiled React website in frontend/. Original React source is not present in this repository. Images remain in frontend/images/ to preserve existing asset paths.
+Personal developer portfolio using a Go REST API and plain HTML, CSS and JavaScript. The frontend renders the API responses; it does not contain duplicate portfolio data.
 
-Backend: Go standard library API. Run `cd backend && go run .` (Go 1.22+). Test with `go test ./...`.
+## Project structure
 
-Create feature branches from master and merge via PR. Set GitHub Pages source to GitHub Actions before deploying. Existing main branch is retained for rollback. Backend deployment to EC2 is not configured yet. No database or S3 in phase 1.
+```
+backend/
+  main.go          Entry point
+  application.go   HTTP server
+  routes.go        API routes and local frontend serving
+  handlers/        HTTP request and response handling
+  services/        Project filtering, contact validation and email delivery
+  repository/      Portfolio content (no database needed)
+  models/          Request and response structs
+  middleware/      CORS and contact rate limiting
+  utils/           JSON responses
+  export.go        Read-only API snapshots for GitHub Pages
+frontend/
+  index.html       Page markup and templates
+  css/style.css    Responsive design
+  js/config.js     Public API URL
+  js/api.js        HTTP requests
+  js/app.js        Render data and handle UI events
+  js/animations.js
+  assets/          3D cat model and browser rendering
+  images/          Portfolio images
+  Ajazul.pdf       Downloadable resume
+```
+
+## Run locally
+
+Install Go 1.22 or newer. From the repository root:
+
+```sh
+cd backend
+go run .
+```
+
+Open http://localhost:8080. Go serves both the API and frontend; no npm installation is needed. The default port is 8080. Set PORT or FRONTEND_DIR in the environment if needed.
+
+Try http://localhost:8080/api/v1/profile or use Postman.
+
+## API routes
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | /api/v1/health | Server health |
+| GET | /api/v1/profile | Profile and career highlights |
+| GET | /api/v1/experience | Work experience |
+| GET | /api/v1/skills | Skills and categories |
+| GET | /api/v1/social-links | Social profiles |
+| GET | /api/v1/expertise | Engineering expertise |
+| GET | /api/v1/projects | Project list and category options |
+| GET | /api/v1/projects?type=backend | Filter projects on the server |
+| GET | /api/v1/projects/stats | Single project details |
+| GET | /api/v1/contact-types | Accepted inquiry types |
+| POST | /api/v1/contact | Validate and send an inquiry |
+
+## Test
+
+```sh
+cd backend
+go test -race ./...
+go vet ./...
+```
+
+Contact tests use a mock sender or a local test HTTP server; they do not send real emails.
+
+## Deployment
+
+GitHub Pages hosts static files and cannot run a Go server. The Pages workflow runs Go to export the actual read-only API responses into `frontend/api-data/` before publishing. Without a live API URL, the website uses these generated files; contact submission is disabled. The generated folder is ignored by Git.
+
+For live API calls, deploy the backend separately over HTTPS (such as on EC2) and set the public repository Actions variable `PORTFOLIO_API_BASE` to the deployed HTTPS URL ending in `/api/v1`. The browser then calls the real Go endpoints directly; it does not silently fall back to snapshots on API failures. See [contact setup](backend/CONTACT_SETUP.md) for Resend and CORS.
+
+Backend hosting and email credentials are not provisioned by the frontend deployment. The custom domain and existing portfolio assets are unchanged.
