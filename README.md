@@ -65,7 +65,7 @@ go test -race ./...
 go vet ./...
 ```
 
-Contact tests use a mock sender or a local test HTTP server; they do not send real emails.
+Contact tests use a mock sender or a local test HTTP server; they do not send real emails. With Node.js 22+ installed, run `node --test tests/api.test.mjs` from the repository root to check the frontend API client.
 
 ## Deployment
 

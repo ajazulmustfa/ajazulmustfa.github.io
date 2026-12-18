@@ -10,14 +10,16 @@ import (
 )
 
 func TestSendEmail(t *testing.T) {
-	var body map[string]any
+	received := make(chan map[string]any, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost || r.Header.Get("Authorization") != "Bearer test-key" {
 			t.Error("invalid provider request")
 		}
+		var body map[string]any
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			t.Error(err)
 		}
+		received <- body
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer server.Close()
@@ -32,6 +34,7 @@ func TestSendEmail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	body := <-received
 	if body["reply_to"] != request.Email || body["subject"] != "Portfolio inquiry: Other" {
 		t.Errorf("unexpected email payload: %+v", body)
 	}
