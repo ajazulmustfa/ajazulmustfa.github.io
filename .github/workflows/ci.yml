@@ -18,22 +18,15 @@ jobs:
       - name: Resolve Go dependencies
         working-directory: backend
         run: |
-          go mod tidy
+          go mod download
           go mod verify
-          cat go.mod
-          cat go.sum
+          go mod tidy -diff
       - name: Test Go APIs
         working-directory: backend
         run: |
-          go test -race ./...
-          go vet ./...
-          go run . -export ../frontend/api-data
-      - uses: actions/upload-artifact@v4
-        with:
-          name: go-module-manifests
-          path: |
-            backend/go.mod
-            backend/go.sum
+          go test -mod=readonly -race ./...
+          go vet -mod=readonly ./...
+          go run -mod=readonly . -export ../frontend/api-data
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

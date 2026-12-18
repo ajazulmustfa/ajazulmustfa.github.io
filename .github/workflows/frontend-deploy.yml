@@ -27,10 +27,10 @@ jobs:
       - name: Test and export portfolio responses
         working-directory: backend
         run: |
-          go mod tidy
+          go mod download
           go mod verify
-          go test ./...
-          go run . -export ../frontend/api-data
+          go test -mod=readonly ./...
+          go run -mod=readonly . -export ../frontend/api-data
       - name: Configure public API URL
         env:
           API_BASE: ${{ vars.PORTFOLIO_API_BASE }}

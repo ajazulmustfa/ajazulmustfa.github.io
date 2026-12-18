@@ -10,7 +10,7 @@ Install Go 1.25 or newer. From the repository directory:
 
 ```powershell
 cd backend
-go mod tidy
+go mod download
 go run ./cmd/adminsetup
 ```
 

@@ -34,7 +34,7 @@ Install Go 1.25 or newer. From the repository root:
 
 ```sh
 cd backend
-go mod tidy
+go mod download
 go run .
 ```
 
@@ -70,7 +70,7 @@ Public portfolio APIs remain accessible to visitors. Admin APIs use short-lived 
 
 ```sh
 cd backend
-go mod tidy
+go mod download
 go test -race ./...
 go vet ./...
 ```
