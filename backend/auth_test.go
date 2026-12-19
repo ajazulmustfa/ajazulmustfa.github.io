@@ -164,28 +164,33 @@ func TestAuthorizationAndTokenValidation(t *testing.T) {
 		t.Fatalf("expected 403 for viewer, got %d", result.Code)
 	}
 
-	tests := []struct {
-		name   string
-		mutate func(*models.Claims)
-	}{
-		{"expired", func(c *models.Claims) { c.ExpiresAt = jwt.NewNumericDate(now.Add(-time.Second)) }},
-		{"missing expiry", func(c *models.Claims) { c.ExpiresAt = nil }},
-		{"future not-before", func(c *models.Claims) { c.NotBefore = jwt.NewNumericDate(now.Add(time.Hour)) }},
-		{"missing not-before", func(c *models.Claims) { c.NotBefore = nil }},
-		{"wrong issuer", func(c *models.Claims) { c.Issuer = "other-service" }},
-		{"wrong audience", func(c *models.Claims) { c.Audience = jwt.ClaimStrings{"other-service"} }},
-		{"wrong subject", func(c *models.Claims) { c.Subject = "other@example.com" }},
-		{"missing token ID", func(c *models.Claims) { c.ID = "" }},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			claims := validClaims
-			test.mutate(&claims)
-			token := signedToken(t, key, claims, jwt.SigningMethodHS256)
-			if result := authRequest(router, http.MethodGet, "/api/v1/admin/overview", token, ""); result.Code != http.StatusUnauthorized {
-				t.Fatalf("invalid token HTTP %d", result.Code)
-			}
-		})
+	for _, name := range []string{
+		"expired", "missing expiry", "future not-before", "missing not-before",
+		"wrong issuer", "wrong audience", "wrong subject", "missing token ID",
+	} {
+		claims := validClaims
+		switch name {
+		case "expired":
+			claims.ExpiresAt = jwt.NewNumericDate(now.Add(-time.Second))
+		case "missing expiry":
+			claims.ExpiresAt = nil
+		case "future not-before":
+			claims.NotBefore = jwt.NewNumericDate(now.Add(time.Hour))
+		case "missing not-before":
+			claims.NotBefore = nil
+		case "wrong issuer":
+			claims.Issuer = "other-service"
+		case "wrong audience":
+			claims.Audience = jwt.ClaimStrings{"other-service"}
+		case "wrong subject":
+			claims.Subject = "other@example.com"
+		case "missing token ID":
+			claims.ID = ""
+		}
+		token := signedToken(t, key, claims, jwt.SigningMethodHS256)
+		if result := authRequest(router, http.MethodGet, "/api/v1/admin/overview", token, ""); result.Code != http.StatusUnauthorized {
+			t.Errorf("%s: invalid token HTTP %d", name, result.Code)
+		}
 	}
 
 	wrongKey := make([]byte, 32)

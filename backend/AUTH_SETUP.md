@@ -4,6 +4,9 @@ Public portfolio endpoints remain public. Only admin APIs require a JWT with the
 `admin` role. No user registration, default credentials or public admin links
 are provided.
 
+All authentication and authorization code lives in `backend/auth.go`. The Gin
+routes in `routes.go` use the named `Authenticate` and `Authorize` methods.
+
 ## Configure locally (PowerShell)
 
 Install Go 1.25 or newer. From the repository directory:

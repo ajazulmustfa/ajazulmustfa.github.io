@@ -9,7 +9,6 @@ import (
 
 	"portfolio/handlers"
 	"portfolio/middleware"
-	"portfolio/services"
 	"portfolio/utils"
 )
 
@@ -21,7 +20,7 @@ func NewRouter(send handlers.SendContactFunc) http.Handler {
 	router.RedirectTrailingSlash = false
 	router.SetTrustedProxies(nil)
 
-	auth, _ := services.AuthFromEnv()
+	auth, _ := AuthFromEnv()
 
 	api := router.Group("/api/v1")
 	{
@@ -39,24 +38,19 @@ func NewRouter(send handlers.SendContactFunc) http.Handler {
 
 	authRoutes := api.Group("/auth")
 	{
-		authRoutes.POST("/login", middleware.RateLimit(8), handlers.Login(auth))
-		authRoutes.GET("/me", middleware.Authenticate(auth), handlers.Me)
-		authRoutes.POST("/logout", middleware.Authenticate(auth), handlers.Logout(auth))
+		authRoutes.POST("/login", middleware.RateLimit(8), auth.LoginHandler)
+		authRoutes.GET("/me", auth.Authenticate, auth.Me)
+		authRoutes.POST("/logout", auth.Authenticate, auth.LogoutHandler)
 	}
 
 	admin := api.Group("/admin")
-	admin.Use(middleware.Authenticate(auth))
-	admin.Use(middleware.Authorize("admin"))
+	admin.Use(auth.Authenticate, auth.Authorize)
 	{
 		admin.GET("/overview", handlers.AdminOverview)
 	}
 
-	router.NoRoute(func(c *gin.Context) {
-		utils.Error(c, http.StatusNotFound, "API route not found")
-	})
-	router.NoMethod(func(c *gin.Context) {
-		utils.Error(c, http.StatusMethodNotAllowed, "Method not allowed")
-	})
+	router.NoRoute(routeNotFound)
+	router.NoMethod(methodNotAllowed)
 
 	// GitHub Pages hosts static files; Go also serves them during local development.
 	frontendDir := os.Getenv("FRONTEND_DIR")
@@ -65,11 +59,26 @@ func NewRouter(send handlers.SendContactFunc) http.Handler {
 	}
 	files := http.FileServer(http.Dir(frontendDir))
 
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/") {
-			router.ServeHTTP(w, r)
-			return
-		}
-		files.ServeHTTP(w, r)
-	})
+	return &siteHandler{api: router, files: files}
+}
+
+func routeNotFound(c *gin.Context) {
+	utils.Error(c, http.StatusNotFound, "API route not found")
+}
+
+func methodNotAllowed(c *gin.Context) {
+	utils.Error(c, http.StatusMethodNotAllowed, "Method not allowed")
+}
+
+type siteHandler struct {
+	api   http.Handler
+	files http.Handler
+}
+
+func (h *siteHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/") {
+		h.api.ServeHTTP(w, r)
+		return
+	}
+	h.files.ServeHTTP(w, r)
 }

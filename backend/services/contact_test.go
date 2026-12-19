@@ -11,17 +11,8 @@ import (
 
 func TestSendEmail(t *testing.T) {
 	received := make(chan map[string]any, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || r.Header.Get("Authorization") != "Bearer test-key" {
-			t.Error("invalid provider request")
-		}
-		var body map[string]any
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			t.Error(err)
-		}
-		received <- body
-		w.WriteHeader(http.StatusOK)
-	}))
+	provider := &testEmailProvider{t: t, received: received}
+	server := httptest.NewServer(provider)
 	defer server.Close()
 
 	request := models.ContactRequest{
@@ -57,4 +48,21 @@ func TestValidateContact(t *testing.T) {
 			t.Errorf("unexpectedly accepted %+v", request)
 		}
 	}
+}
+
+type testEmailProvider struct {
+	t        *testing.T
+	received chan map[string]any
+}
+
+func (p *testEmailProvider) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost || r.Header.Get("Authorization") != "Bearer test-key" {
+		p.t.Error("invalid provider request")
+	}
+	var body map[string]any
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		p.t.Error(err)
+	}
+	p.received <- body
+	w.WriteHeader(http.StatusOK)
 }

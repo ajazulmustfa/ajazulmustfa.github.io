@@ -10,27 +10,33 @@ import (
 	"portfolio/utils"
 )
 
+type rateLimiter struct {
+	mu          sync.Mutex
+	started     time.Time
+	count       int
+	maxRequests int
+}
+
 // RateLimit limits requests to one route per minute, per server process.
 func RateLimit(maxRequests int) gin.HandlerFunc {
-	var mu sync.Mutex
-	var started time.Time
-	var count int
+	limiter := &rateLimiter{maxRequests: maxRequests}
+	return limiter.handle
+}
 
-	return func(c *gin.Context) {
-		mu.Lock()
-		if time.Since(started) >= time.Minute {
-			started = time.Now()
-			count = 0
-		}
-		if count >= maxRequests {
-			mu.Unlock()
-			c.Header("Retry-After", "60")
-			utils.Error(c, http.StatusTooManyRequests, "Too many requests. Please try again later.")
-			return
-		}
-		count++
-		mu.Unlock()
-
-		c.Next()
+func (l *rateLimiter) handle(c *gin.Context) {
+	l.mu.Lock()
+	if time.Since(l.started) >= time.Minute {
+		l.started = time.Now()
+		l.count = 0
 	}
+	if l.count >= l.maxRequests {
+		l.mu.Unlock()
+		c.Header("Retry-After", "60")
+		utils.Error(c, http.StatusTooManyRequests, "Too many requests. Please try again later.")
+		return
+	}
+	l.count++
+	l.mu.Unlock()
+
+	c.Next()
 }

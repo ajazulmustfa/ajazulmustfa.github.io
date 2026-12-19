@@ -1,19 +1,22 @@
-package services
+package main
 
 import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"net/http"
 	"net/mail"
 	"os"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/crypto/bcrypt"
 
 	"portfolio/models"
+	"portfolio/utils"
 )
 
 const (
@@ -127,9 +130,7 @@ func (s *AuthService) Verify(rawToken string) (*models.Claims, error) {
 	}
 
 	claims := &models.Claims{}
-	token, err := jwt.ParseWithClaims(rawToken, claims, func(token *jwt.Token) (any, error) {
-		return s.signingKey, nil
-	},
+	token, err := jwt.ParseWithClaims(rawToken, claims, s.tokenKey,
 		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
 		jwt.WithIssuer(tokenIssuer),
 		jwt.WithAudience(tokenAudience),
@@ -164,4 +165,96 @@ func (s *AuthService) Logout(claims *models.Claims) {
 		}
 	}
 	s.revoked[claims.ID] = claims.ExpiresAt.Time
+}
+
+func (s *AuthService) tokenKey(_ *jwt.Token) (any, error) {
+	return s.signingKey, nil
+}
+
+const claimsKey = "auth.claims"
+
+func (s *AuthService) Authenticate(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	header := strings.Fields(c.GetHeader("Authorization"))
+	if len(header) != 2 || !strings.EqualFold(header[0], "Bearer") {
+		unauthorized(c)
+		return
+	}
+
+	claims, err := s.Verify(header[1])
+	if err != nil {
+		unauthorized(c)
+		return
+	}
+
+	c.Set(claimsKey, claims)
+	c.Next()
+}
+
+func (s *AuthService) Authorize(c *gin.Context) {
+	claims := getClaims(c)
+	if claims == nil {
+		unauthorized(c)
+		return
+	}
+	if claims.Role != "admin" {
+		utils.Error(c, http.StatusForbidden, "Insufficient permissions")
+		return
+	}
+	c.Next()
+}
+
+func getClaims(c *gin.Context) *models.Claims {
+	value, _ := c.Get(claimsKey)
+	claims, _ := value.(*models.Claims)
+	return claims
+}
+
+func unauthorized(c *gin.Context) {
+	c.Header("WWW-Authenticate", "Bearer")
+	utils.Error(c, http.StatusUnauthorized, "Valid access token required")
+}
+
+func (s *AuthService) LoginHandler(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+
+	var request models.LoginRequest
+	if err := utils.DecodeJSON(c, &request, 4096); err != nil {
+		utils.Error(c, http.StatusBadRequest, "Invalid JSON request")
+		return
+	}
+
+	response, err := s.Login(request)
+	switch {
+	case errors.Is(err, ErrAuthUnavailable):
+		utils.Error(c, http.StatusServiceUnavailable, "Admin login is not configured")
+	case errors.Is(err, ErrInvalidCredentials):
+		utils.Error(c, http.StatusUnauthorized, "Invalid email or password")
+	case err != nil:
+		utils.Error(c, http.StatusInternalServerError, "Unable to create access token")
+	default:
+		c.JSON(http.StatusOK, response)
+	}
+}
+
+func (s *AuthService) Me(c *gin.Context) {
+	claims := getClaims(c)
+	if claims == nil {
+		unauthorized(c)
+		return
+	}
+	c.JSON(http.StatusOK, models.AuthUser{
+		Email: claims.Subject,
+		Role:  claims.Role,
+	})
+}
+
+func (s *AuthService) LogoutHandler(c *gin.Context) {
+	claims := getClaims(c)
+	if claims == nil {
+		unauthorized(c)
+		return
+	}
+	s.Logout(claims)
+	c.Status(http.StatusNoContent)
 }
