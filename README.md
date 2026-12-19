@@ -1,6 +1,6 @@
 # Ajazul Mustfa portfolio
 
-Personal developer portfolio using a Go REST API and plain HTML, CSS and JavaScript. The frontend renders the API responses; it does not contain duplicate portfolio data.
+Personal developer portfolio using a Go (Gin) REST API and plain HTML, CSS and JavaScript. The frontend renders the API responses; it does not contain duplicate portfolio data.
 
 ## Project structure
 
@@ -13,7 +13,7 @@ backend/
   services/        Project filtering, contact validation and email delivery
   repository/      Portfolio content (no database needed)
   models/          Request and response structs
-  middleware/      CORS and contact rate limiting
+  middleware/      JWT authentication, role authorization, CORS and rate limits
   utils/           JSON responses
   export.go        Read-only API snapshots for GitHub Pages
 frontend/
@@ -30,10 +30,11 @@ frontend/
 
 ## Run locally
 
-Install Go 1.22 or newer. From the repository root:
+Install Go 1.25 or newer. From the repository root:
 
 ```sh
 cd backend
+go mod download
 go run .
 ```
 
@@ -56,11 +57,20 @@ Try http://localhost:8080/api/v1/profile or use Postman.
 | GET | /api/v1/projects/stats | Single project details |
 | GET | /api/v1/contact-types | Accepted inquiry types |
 | POST | /api/v1/contact | Validate and send an inquiry |
+| POST | /api/v1/auth/login | Exchange admin credentials for a JWT |
+| GET | /api/v1/auth/me | Authenticated identity |
+| POST | /api/v1/auth/logout | Revoke the current access token in this process |
+| GET | /api/v1/admin/overview | Admin-only summary |
+
+## Authentication
+
+Public portfolio APIs remain accessible to visitors. Admin APIs use short-lived JWT bearer tokens and a separate role authorization middleware. The backend uses bcrypt hashes and a randomly generated signing secret. See [admin setup](backend/AUTH_SETUP.md) for local configuration, Postman requests, and limitations.
 
 ## Test
 
 ```sh
 cd backend
+go mod download
 go test -race ./...
 go vet ./...
 ```

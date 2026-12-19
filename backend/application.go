@@ -6,9 +6,15 @@ import (
 	"os"
 	"portfolio/services"
 	"time"
+
+	"github.com/gin-gonic/gin"
 )
 
 func Run() {
+	gin.SetMode(gin.ReleaseMode)
+	if _, err := services.AuthFromEnv(); err != nil {
+		log.Print("Admin login disabled: configure ADMIN_EMAIL, ADMIN_PASSWORD_HASH and JWT_SECRET.")
+	}
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"

@@ -2,9 +2,10 @@ package handlers
 
 import (
 	"context"
-	"encoding/json"
-	"io"
 	"net/http"
+
+	"github.com/gin-gonic/gin"
+
 	"portfolio/models"
 	"portfolio/services"
 	"portfolio/utils"
@@ -12,28 +13,21 @@ import (
 
 type SendContactFunc func(context.Context, models.ContactRequest) error
 
-func Contact(send SendContactFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, 32768)
-		defer r.Body.Close()
-
+func Contact(send SendContactFunc) gin.HandlerFunc {
+	return func(c *gin.Context) {
 		var request models.ContactRequest
-		decoder := json.NewDecoder(r.Body)
-		decoder.DisallowUnknownFields()
-		if decoder.Decode(&request) != nil || decoder.Decode(new(any)) != io.EOF {
-			utils.Error(w, http.StatusBadRequest, "Invalid JSON request")
+		if err := utils.DecodeJSON(c, &request, 32768); err != nil {
+			utils.Error(c, http.StatusBadRequest, "Invalid JSON request")
 			return
 		}
-
 		if err := services.ValidateContact(&request); err != nil {
-			utils.Error(w, http.StatusBadRequest, err.Error())
+			utils.Error(c, http.StatusBadRequest, err.Error())
 			return
 		}
-
-		if err := send(r.Context(), request); err != nil {
-			utils.Error(w, http.StatusServiceUnavailable, "Email service unavailable. Please use the email address shown.")
+		if err := send(c.Request.Context(), request); err != nil {
+			utils.Error(c, http.StatusServiceUnavailable, "Email service unavailable. Please use the email address shown.")
 			return
 		}
-		utils.JSON(w, http.StatusOK, map[string]string{"status": "sent"})
+		c.JSON(http.StatusOK, gin.H{"status": "sent"})
 	}
 }

@@ -3,37 +3,71 @@ package main
 import (
 	"net/http"
 	"os"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+
 	"portfolio/handlers"
 	"portfolio/middleware"
-	"strings"
+	"portfolio/services"
+	"portfolio/utils"
 )
 
 func NewRouter(send handlers.SendContactFunc) http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/v1/health", handlers.Health)
-	mux.HandleFunc("GET /api/v1/profile", handlers.GetProfile)
-	mux.HandleFunc("GET /api/v1/social-links", handlers.GetSocialLinks)
-	mux.HandleFunc("GET /api/v1/skills", handlers.GetSkills)
-	mux.HandleFunc("GET /api/v1/projects", handlers.GetProjects)
-	mux.HandleFunc("GET /api/v1/projects/{id}", handlers.GetProject)
-	mux.HandleFunc("GET /api/v1/experience", handlers.GetExperience)
-	mux.HandleFunc("GET /api/v1/expertise", handlers.GetExpertise)
-	mux.HandleFunc("GET /api/v1/contact-types", handlers.GetContactTypes)
-	mux.HandleFunc("POST /api/v1/contact", middleware.ContactLimit(handlers.Contact(send)))
+	router := gin.New()
+	router.Use(gin.Recovery())
+	router.Use(middleware.CORS(os.Getenv("CONTACT_ALLOWED_ORIGIN")))
+	router.HandleMethodNotAllowed = true
+	router.RedirectTrailingSlash = false
+	router.SetTrustedProxies(nil)
 
-	// Serve the frontend from Go for local development. A separate HTTPS API
-	// deployment can set FRONTEND_DIR to its own static assets directory.
+	auth, _ := services.AuthFromEnv()
+
+	api := router.Group("/api/v1")
+	{
+		api.GET("/health", handlers.Health)
+		api.GET("/profile", handlers.GetProfile)
+		api.GET("/social-links", handlers.GetSocialLinks)
+		api.GET("/skills", handlers.GetSkills)
+		api.GET("/projects", handlers.GetProjects)
+		api.GET("/projects/:id", handlers.GetProject)
+		api.GET("/experience", handlers.GetExperience)
+		api.GET("/expertise", handlers.GetExpertise)
+		api.GET("/contact-types", handlers.GetContactTypes)
+		api.POST("/contact", middleware.RateLimit(5), handlers.Contact(send))
+	}
+
+	authRoutes := api.Group("/auth")
+	{
+		authRoutes.POST("/login", middleware.RateLimit(8), handlers.Login(auth))
+		authRoutes.GET("/me", middleware.Authenticate(auth), handlers.Me)
+		authRoutes.POST("/logout", middleware.Authenticate(auth), handlers.Logout(auth))
+	}
+
+	admin := api.Group("/admin")
+	admin.Use(middleware.Authenticate(auth))
+	admin.Use(middleware.Authorize("admin"))
+	{
+		admin.GET("/overview", handlers.AdminOverview)
+	}
+
+	router.NoRoute(func(c *gin.Context) {
+		utils.Error(c, http.StatusNotFound, "API route not found")
+	})
+	router.NoMethod(func(c *gin.Context) {
+		utils.Error(c, http.StatusMethodNotAllowed, "Method not allowed")
+	})
+
+	// GitHub Pages hosts static files; Go also serves them during local development.
 	frontendDir := os.Getenv("FRONTEND_DIR")
 	if frontendDir == "" {
 		frontendDir = "../frontend"
 	}
 	files := http.FileServer(http.Dir(frontendDir))
 
-	// Apply CORS only to API requests, not static images or scripts.
-	api := middleware.CORS(mux, os.Getenv("CONTACT_ALLOWED_ORIGIN"))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/api/") {
-			api.ServeHTTP(w, r)
+		if r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/") {
+			router.ServeHTTP(w, r)
 			return
 		}
 		files.ServeHTTP(w, r)
