@@ -21,16 +21,14 @@ func TestReadRoutes(t *testing.T) {
 	router := NewRouter(fakeSender)
 	paths := []string{"health", "profile", "social-links", "skills", "projects", "experience", "expertise", "contact-types", "projects/stats"}
 	for _, path := range paths {
-		t.Run(path, func(t *testing.T) {
-			response := httptest.NewRecorder()
-			router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/"+path, nil))
-			if response.Code != http.StatusOK {
-				t.Fatalf("HTTP %d: %s", response.Code, response.Body)
-			}
-			if !json.Valid(response.Body.Bytes()) {
-				t.Fatalf("invalid JSON: %s", response.Body)
-			}
-		})
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/"+path, nil))
+		if response.Code != http.StatusOK {
+			t.Errorf("%s: HTTP %d: %s", path, response.Code, response.Body)
+		}
+		if !json.Valid(response.Body.Bytes()) {
+			t.Errorf("%s: invalid JSON: %s", path, response.Body)
+		}
 	}
 }
 
@@ -64,47 +62,34 @@ func TestProjectFiltering(t *testing.T) {
 
 func TestContact(t *testing.T) {
 	const valid = `{"name":" Jane Doe ","email":"jane@example.com","type":"Backend development","message":"Hello"}`
-	calls := 0
-	router := NewRouter(func(ctx context.Context, req models.ContactRequest) error {
-		calls++
-		if req.Name != "Jane Doe" || req.Type != "Backend development" {
-			t.Errorf("unexpected request: %+v", req)
-		}
-		return nil
-	})
-	post := func(body string) *httptest.ResponseRecorder {
-		response := httptest.NewRecorder()
-		router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/v1/contact", strings.NewReader(body)))
-		return response
-	}
+	sender := &contactTestSender{t: t}
+	router := NewRouter(sender.send)
 
 	for _, invalid := range []string{
 		`{"name":"Jane","email":"invalid","type":"Other","message":"Hello"}`,
 		`{"name":"Jane","email":"jane@example.com","type":"unknown","message":"Hello"}`,
 		`{"name":"Jane","email":"jane@example.com","type":"Other","message":"Hello","extra":true}`,
 	} {
-		if response := post(invalid); response.Code != http.StatusBadRequest {
+		if response := authRequest(router, http.MethodPost, "/api/v1/contact", "", invalid); response.Code != http.StatusBadRequest {
 			t.Errorf("invalid request got HTTP %d", response.Code)
 		}
 	}
-	if response := post(valid); response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "sent") {
+	if response := authRequest(router, http.MethodPost, "/api/v1/contact", "", valid); response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "sent") {
 		t.Fatalf("valid inquiry failed: %s", response.Body)
 	}
-	if calls != 1 {
-		t.Errorf("expected one email call, got %d", calls)
+	if sender.calls != 1 {
+		t.Errorf("expected one email call, got %d", sender.calls)
 	}
-	if response := post(valid); response.Code != http.StatusOK {
+	if response := authRequest(router, http.MethodPost, "/api/v1/contact", "", valid); response.Code != http.StatusOK {
 		t.Fatalf("second inquiry failed: %s", response.Body)
 	}
-	if response := post(valid); response.Code != http.StatusTooManyRequests {
+	if response := authRequest(router, http.MethodPost, "/api/v1/contact", "", valid); response.Code != http.StatusTooManyRequests {
 		t.Errorf("rate limit got HTTP %d", response.Code)
 	}
 }
 
 func TestEmailFailure(t *testing.T) {
-	router := NewRouter(func(context.Context, models.ContactRequest) error {
-		return errors.New("provider unavailable")
-	})
+	router := NewRouter(failingSender)
 	response := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/contact",
 		strings.NewReader(`{"name":"Jane","email":"jane@example.com","type":"Other","message":"Hello"}`))
@@ -154,4 +139,21 @@ func TestExportPages(t *testing.T) {
 			t.Errorf("invalid snapshot %s: %v", filename, err)
 		}
 	}
+}
+
+type contactTestSender struct {
+	t     *testing.T
+	calls int
+}
+
+func (s *contactTestSender) send(_ context.Context, req models.ContactRequest) error {
+	s.calls++
+	if req.Name != "Jane Doe" || req.Type != "Backend development" {
+		s.t.Errorf("unexpected request: %+v", req)
+	}
+	return nil
+}
+
+func failingSender(context.Context, models.ContactRequest) error {
+	return errors.New("provider unavailable")
 }
