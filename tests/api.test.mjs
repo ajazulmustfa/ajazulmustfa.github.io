@@ -137,7 +137,10 @@ class AgentElement {
     this.value = "";
     this.children = [];
     this.events = {};
+    this.attributes = {};
   }
+  setAttribute(name, value) { this.attributes[name] = value; }
+  removeAttribute(name) { delete this.attributes[name]; }
   addEventListener(name, handler) { this.events[name] = handler; }
   append(...children) { this.children.push(...children); }
   replaceChildren() { this.children = []; }
@@ -159,16 +162,34 @@ test("agent UI reveals dashboard only after an admin response and clears it on l
   };
   let allowAdmin = false;
   let expiresIn = 0;
+  let phase = 1;
+  let saved = [];
+  const job = { title: "Go Engineer", company: "Example", location: "India",
+    workplace: "Remote", experience: "2–3 years", publishedAt: "2026-12-20T12:00:00Z",
+    applyUrl: "https://jobs.ashbyhq.com/example/12345678-abcd-1234-9876-123456789abc/application" };
   const calls = [];
-  globalThis.fetch = async function mockDashboardAPI(url) {
+  globalThis.fetch = async function mockDashboardAPI(url, options) {
     calls.push(url);
     if (url.endsWith("/login")) return Response.json({ access_token: "test-token", expires_in: expiresIn });
     if (url.endsWith("/me")) return Response.json({ email: "admin@example.com", role: "admin" });
     if (url.endsWith("/agent")) {
       assert.equal(element("dashboard").hidden, true);
       return allowAdmin
-        ? Response.json({ phase: 1, automation: "disabled", modules: [{ name: "Job finder", status: "planned" }] })
+        ? Response.json({ phase, automation: "disabled", modules: [{ name: "Job finder", status: phase === 2 ? "available" : "planned" }] })
         : new Response("{}", { status: 403 });
+    }
+    if (url.includes("/jobs?")) {
+      assert.equal(options.headers.Authorization, "Bearer test-token");
+      return Response.json({ jobs: [job], boards: 1, successful: 1, warnings: [] });
+    }
+    if (url.endsWith("/saved/remove")) {
+      saved = [];
+      return Response.json(saved);
+    }
+    if (url.endsWith("/saved")) {
+      assert.equal(options.headers.Authorization, "Bearer test-token");
+      if (options.method === "POST") saved = [JSON.parse(options.body)];
+      return Response.json(saved);
     }
     return new Response(null, { status: 204 });
   };
@@ -189,11 +210,52 @@ test("agent UI reveals dashboard only after an admin response and clears it on l
   assert.equal(element("dashboard").hidden, false);
   assert.equal(element("identity").textContent, "admin@example.com");
   assert.equal(element("modules").children.length, 1);
+  assert.equal(element("agent-view").hidden, false);
+  assert.equal(element("activity-list").children.length, 1);
+  assert.equal(element("nav-opportunities").hidden, true);
+  element("nav-applications").events.click();
+  assert.equal(element("applications-view").hidden, false);
+  assert.equal(element("agent-view").hidden, true);
+  assert.equal(element("nav-applications").attributes["aria-current"], "page");
+  element("sidebar-toggle").events.click();
+  assert.equal(element("sidebar-toggle").attributes["aria-expanded"], "false");
+  assert.equal(element("dashboard").attributes["data-collapsed"], "true");
   await element("logout-button").events.click();
   assert.equal(element("dashboard").hidden, true);
   assert.equal(element("identity").textContent, "");
   assert.equal(element("modules").children.length, 0);
+  assert.equal(element("activity-list").children.length, 0);
+  assert.equal(element("applications-view").hidden, true);
+  assert.equal(element("sidebar-toggle").attributes["aria-expanded"], "true");
   assert.equal(calls.at(-1), "/api/v1/auth/logout");
+
+  phase = 2;
+  await submit(event);
+  await new Promise(function waitForSavedJobs(resolve) { setImmediate(resolve); });
+  assert.equal(element("agent-view").hidden, false);
+  assert.equal(element("nav-opportunities").hidden, false);
+  assert.equal(element("saved-status").textContent, "No saved jobs yet.");
+  element("discover-button").events.click();
+  assert.equal(element("opportunities-view").hidden, false);
+  await element("job-search-form").events.submit(event);
+  assert.equal(element("job-results").children.length, 1);
+  assert.match(element("job-status").textContent, /1 matching jobs/);
+  const jobCard = element("job-results").children[0];
+  const saveButton = jobCard.children.at(-1).children.at(-1);
+  await saveButton.events.click();
+  assert.match(element("job-action-status").textContent, /Job saved/);
+  element("nav-saved").events.click();
+  assert.equal(element("saved-view").hidden, false);
+  assert.equal(element("opportunities-view").hidden, true);
+  const savedCard = element("saved-results").children[0];
+  await savedCard.children.at(-1).children.at(-1).events.click();
+  assert.equal(element("saved-results").children.length, 0);
+  assert.match(element("saved-status").textContent, /Job removed/);
+  element("nav-agent").events.click();
+  assert.equal(element("activity-list").children[0].children[0].textContent, "Job removed from shortlist.");
+  await element("logout-button").events.click();
+  assert.equal(element("activity-list").children.length, 0);
+  assert.equal(element("job-results").children.length, 0);
 });
 
 test("portfolio header links to the existing agent sign-in page", async function testAgentNavigation() {

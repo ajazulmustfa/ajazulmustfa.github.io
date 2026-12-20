@@ -13,9 +13,85 @@ const status = document.getElementById("status");
 let accessToken = "";
 let expiryTimer;
 let sessionVersion = 0;
+let sidebarCollapsed = false;
+let activity = [];
+
+const sections = [
+  { view: "agent-view", nav: "nav-agent", heading: "agent-heading" },
+  { view: "opportunities-view", nav: "nav-opportunities", heading: "jobs-title" },
+  { view: "saved-view", nav: "nav-saved", heading: "saved-title" },
+  { view: "applications-view", nav: "nav-applications", heading: "applications-title" },
+];
+
+function showSection(view, focusHeading = true) {
+  for (const section of sections) {
+    const active = section.view === view;
+    document.getElementById(section.view).hidden = !active;
+    const nav = document.getElementById(section.nav);
+    if (active) nav.setAttribute("aria-current", "page");
+    else nav.removeAttribute("aria-current");
+    if (active && focusHeading) document.getElementById(section.heading).focus();
+  }
+}
+
+function navigateTo(view) {
+  if (dashboardPanel.hidden) return;
+  if ((view === "opportunities-view" || view === "saved-view") &&
+      document.getElementById("job-finder").hidden) return;
+  showSection(view);
+}
+
+function setSidebar(collapsed) {
+  sidebarCollapsed = collapsed;
+  dashboardPanel.setAttribute("data-collapsed", String(collapsed));
+  const toggle = document.getElementById("sidebar-toggle");
+  toggle.setAttribute("aria-expanded", String(!collapsed));
+}
+
+function toggleSidebar() {
+  setSidebar(!sidebarCollapsed);
+}
+
+function setJobNavigation(available) {
+  for (const id of ["nav-opportunities", "nav-saved", "discover-button", "saved-button"]) {
+    document.getElementById(id).hidden = !available;
+  }
+}
+
+function recordActivity(message) {
+  activity.unshift({ message, at: new Date() });
+  activity = activity.slice(0, 8);
+  renderActivity();
+}
+
+function renderActivity() {
+  const list = document.getElementById("activity-list");
+  list.replaceChildren();
+  for (const item of activity) {
+    const entry = document.createElement("li");
+    const message = document.createElement("strong");
+    message.textContent = item.message;
+    const time = document.createElement("time");
+    time.dateTime = item.at.toISOString();
+    time.textContent = item.at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    entry.append(message, time);
+    list.append(entry);
+  }
+}
+
+function bindNavigation() {
+  for (const section of sections) {
+    document.getElementById(section.nav).addEventListener("click", navigateTo.bind(null, section.view));
+  }
+  document.getElementById("discover-button").addEventListener("click", navigateTo.bind(null, "opportunities-view"));
+  document.getElementById("saved-button").addEventListener("click", navigateTo.bind(null, "saved-view"));
+  document.getElementById("find-more-button").addEventListener("click", navigateTo.bind(null, "opportunities-view"));
+  document.getElementById("sidebar-toggle").addEventListener("click", toggleSidebar);
+}
 
 function showStatus(message) {
   status.textContent = message;
+  status.hidden = !message;
 }
 
 function clearSession(message) {
@@ -28,6 +104,11 @@ function clearSession(message) {
   document.getElementById("phase").textContent = "";
   document.getElementById("automation").textContent = "";
   document.getElementById("modules").replaceChildren();
+  activity = [];
+  renderActivity();
+  showSection("agent-view", false);
+  setSidebar(false);
+  setJobNavigation(false);
   dashboardPanel.hidden = true;
   loginPanel.hidden = false;
   loginButton.disabled = !api.agentAPIAvailable;
@@ -50,7 +131,10 @@ function renderDashboard(user, data) {
   }
   loginPanel.hidden = true;
   dashboardPanel.hidden = false;
-  if (data.phase >= 2) openJobFinder(accessToken);
+  showSection("agent-view", false);
+  setJobNavigation(data.phase >= 2);
+  recordActivity("Signed in securely.");
+  if (data.phase >= 2) openJobFinder(accessToken, recordActivity);
   document.getElementById("dashboard-title").focus();
   showStatus("");
 }
@@ -63,6 +147,7 @@ function createModuleCard(item) {
   title.textContent = item.name;
   const detail = document.createElement("p");
   detail.textContent = item.status;
+  detail.setAttribute("data-status", item.status);
 
   card.append(title, detail);
   return card;
@@ -133,6 +218,7 @@ function restorePage(event) {
   if (event.persisted) clearSession("Please sign in again.");
 }
 
+bindNavigation();
 form.addEventListener("submit", signIn);
 logoutButton.addEventListener("click", signOut);
 window.addEventListener("pagehide", leavePage);

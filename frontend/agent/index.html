@@ -6,22 +6,19 @@
   <meta name="robots" content="noindex,nofollow">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https:; base-uri 'none'; form-action 'none'">
-  <title>ID7M — Private AI Agent</title>
+  <title>ID7M — Private AI Career Agent</title>
   <link rel="icon" href="../favicon.svg">
   <link rel="stylesheet" href="../css/agent.css">
   <script src="../js/config.js"></script>
   <script type="module" src="../js/agent.js"></script>
 </head>
 <body>
-  <header class="topbar">
-    <a href="../" class="brand">id7m<span>.</span></a>
-    <a href="../" class="back">← Portfolio</a>
-  </header>
   <main>
     <noscript>JavaScript is required to access the private agent.</noscript>
     <section id="login-panel" class="login panel" aria-labelledby="login-title">
-      <p class="eyebrow">Private workspace</p>
-      <h1 id="login-title">AI Agent</h1>
+      <a href="../" class="brand">id7m<span>.</span></a>
+      <p class="eyebrow">Private career workspace</p>
+      <h1 id="login-title">Welcome back.</h1>
       <p class="muted">Sign in with your administrator account.</p>
       <form id="login-form">
         <label for="email">Email</label>
@@ -30,54 +27,122 @@
         <input id="password" type="password" autocomplete="current-password" required>
         <button id="login-button" type="submit" disabled>Sign in</button>
       </form>
+      <a href="../" class="back">← Back to portfolio</a>
     </section>
     <p id="status" class="status" role="status" aria-live="polite">Checking API configuration…</p>
-    <section id="dashboard" hidden aria-labelledby="dashboard-title">
-      <div class="dashboard-header">
-        <div>
-          <p class="eyebrow">ID7M / PRIVATE</p>
-          <h1 id="dashboard-title" tabindex="-1">Agent dashboard</h1>
-          <p id="identity" class="muted"></p>
+
+    <section id="dashboard" hidden class="dashboard" aria-labelledby="dashboard-title">
+      <aside class="sidebar">
+        <div class="sidebar-brand">
+          <a class="brand" href="../" aria-label="ID7M portfolio">id7m<span>.</span></a>
+          <button id="sidebar-toggle" class="icon-button" type="button" aria-controls="sidebar-nav" aria-expanded="true" aria-label="Toggle sidebar" title="Toggle sidebar">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>
+          </button>
         </div>
-        <button id="logout-button" type="button" class="secondary">Sign out</button>
-      </div>
-      <div class="panel summary">
-        <div><span class="muted">Development phase</span><strong id="phase"></strong></div>
-        <div><span class="muted">Automation</span><strong id="automation"></strong></div>
-      </div>
-      <section id="job-finder" hidden aria-labelledby="jobs-title">
-        <h2 id="jobs-title">Job finder</h2>
-        <div class="panel">
-          <p class="muted">Go backend roles compatible with 2–3 years of experience, published or republished in the last 72 hours.</p>
-          <form id="job-search-form">
-            <div class="job-filters">
-              <div>
-                <label for="job-location">Location (optional)</label>
-                <input id="job-location" type="search" maxlength="100" placeholder="India, Germany, Japan…">
-              </div>
-              <div>
-                <label for="job-workplace">Workplace</label>
-                <select id="job-workplace">
-                  <option value="">Any workplace</option>
-                  <option value="Remote">Remote</option>
-                  <option value="Hybrid">Hybrid</option>
-                  <option value="OnSite">On-site</option>
-                </select>
-              </div>
+        <nav id="sidebar-nav" aria-label="Career workspace">
+          <p class="nav-group">Workspace</p>
+          <button id="nav-agent" class="nav-link" type="button" aria-label="AI Agent" aria-current="page" title="AI Agent">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 6.3L21 12l-6.3 2.7L12 21l-2.7-6.3L3 12l6.3-2.7L12 3z"/></svg><span>AI Agent</span>
+          </button>
+          <button id="nav-opportunities" class="nav-link" type="button" aria-label="Opportunities" title="Opportunities">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V4h8v3M3 13h18m-11 0v3h4v-3"/></svg><span>Opportunities</span>
+          </button>
+          <button id="nav-saved" class="nav-link" type="button" aria-label="Saved jobs" title="Saved jobs">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg><span>Saved jobs</span>
+          </button>
+          <button id="nav-applications" class="nav-link" type="button" aria-label="Applications" title="Applications">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg><span>Applications</span>
+          </button>
+        </nav>
+        <div class="sidebar-footer">
+          <a class="nav-link" href="../" aria-label="Back to portfolio" title="Back to portfolio">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg><span>Portfolio</span>
+          </a>
+          <button id="logout-button" type="button" class="nav-link" aria-label="Sign out" title="Sign out">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4v16h6m4-4 4-4-4-4m-5 4h9"/></svg><span>Sign out</span>
+          </button>
+        </div>
+      </aside>
+      <div class="workspace">
+        <header class="workspace-header">
+          <div><span class="eyebrow">Private workspace</span><h1 id="dashboard-title" tabindex="-1">AI Career Agent</h1></div>
+          <div class="account"><span class="avatar" aria-hidden="true">A</span><div><strong>Administrator</strong><p id="identity" class="muted"></p></div></div>
+        </header>
+        <div class="workspace-content">
+          <section id="agent-view" aria-labelledby="agent-heading">
+            <div class="intro">
+              <div><p class="eyebrow">Your career workspace</p><h2 id="agent-heading" tabindex="-1">Your next role, in focus.</h2><p class="muted">Discover Go opportunities, shortlist roles and manage your next career move.</p></div>
+              <span class="state-pill"><span class="state-dot"></span> Automation: <strong id="automation"></strong></span>
             </div>
-            <button type="submit" id="job-search-button">Find jobs</button>
-          </form>
-          <p id="job-status" class="muted" role="status" aria-live="polite"></p>
-          <div id="job-results" class="job-list"></div>
+            <div class="agent-grid">
+              <section class="panel chat-panel" aria-labelledby="chat-title">
+                <header class="panel-header">
+                  <div class="agent-mark" aria-hidden="true">✦</div>
+                  <div><h3 id="chat-title">ID7M Assistant</h3><p class="muted">Career agent</p></div>
+                  <span class="tag">AI chat planned</span>
+                </header>
+                <div class="chat-body">
+                  <div class="welcome-mark" aria-hidden="true">✦</div>
+                  <h3>Your next opportunity starts here.</h3>
+                  <p class="muted">AI chat and scheduled discovery are not connected yet. In the meantime, use the live job finder or revisit your saved roles.</p>
+                  <div class="quick-actions">
+                    <button id="discover-button" type="button" class="secondary">Explore opportunities <span aria-hidden="true">↗</span></button>
+                    <button id="saved-button" type="button" class="secondary">Open saved jobs <span aria-hidden="true">↗</span></button>
+                  </div>
+                </div>
+                <div class="chat-composer">
+                  <label for="agent-prompt">Ask your career agent</label>
+                  <div class="composer-field">
+                    <textarea id="agent-prompt" rows="2" placeholder="Find Go jobs matching my experience…" disabled></textarea>
+                    <button type="button" class="send-button" aria-label="Send message (planned)" disabled>↑</button>
+                  </div>
+                  <p class="muted">Messaging will be enabled when the AI service is integrated.</p>
+                </div>
+              </section>
+              <section class="panel activity-panel" aria-labelledby="activity-title">
+                <header class="panel-header"><div><h3 id="activity-title">Activity</h3><p class="muted">This session</p></div><span class="tag">Session only</span></header>
+                <ol id="activity-list" class="activity-list" aria-live="polite"></ol>
+                <div class="phase-line"><span class="muted">Development phase</span><strong id="phase"></strong></div>
+              </section>
+            </div>
+            <section class="modules-section" aria-labelledby="modules-title">
+              <h3 id="modules-title">Agent capabilities</h3>
+              <div id="modules" class="modules"></div>
+            </section>
+          </section>
+
+          <div id="job-finder" hidden>
+            <section id="opportunities-view" hidden aria-labelledby="jobs-title">
+              <div class="intro"><div><h2 id="jobs-title" tabindex="-1">Opportunities</h2><p class="muted">Manual discovery from configured employer boards. Go backend roles, 2–3 years of experience, last 72 hours.</p></div><span class="tag">Manual search</span></div>
+              <div class="panel search-panel">
+                <form id="job-search-form">
+                  <div class="job-filters">
+                    <div><label for="job-location">Location (optional)</label><input id="job-location" type="search" maxlength="100" placeholder="India, Germany, Japan…"></div>
+                    <div><label for="job-workplace">Workplace</label><select id="job-workplace"><option value="">Any workplace</option><option value="Remote">Remote</option><option value="Hybrid">Hybrid</option><option value="OnSite">On-site</option></select></div>
+                    <button type="submit" id="job-search-button">Find jobs</button>
+                  </div>
+                </form>
+                <p id="job-status" class="muted" role="status" aria-live="polite"></p>
+                <p id="job-action-status" class="muted" role="status" aria-live="polite"></p>
+                <div id="job-results" class="job-list"></div>
+              </div>
+            </section>
+            <section id="saved-view" hidden aria-labelledby="saved-title">
+              <div class="intro"><div><h2 id="saved-title" tabindex="-1">Saved jobs</h2><p class="muted">Your private shortlist, stored by the backend.</p></div><button id="find-more-button" class="secondary" type="button">Find opportunities ↗</button></div>
+              <div class="panel"><p id="saved-status" class="muted" role="status" aria-live="polite"></p><div id="saved-results" class="job-list"></div></div>
+            </section>
+          </div>
+
+          <section id="applications-view" hidden aria-labelledby="applications-title">
+            <div class="intro"><div><h2 id="applications-title" tabindex="-1">Applications</h2><p class="muted">Track your progress from shortlist to interview.</p></div><span class="tag">Planned</span></div>
+            <div class="panel tracker-panel">
+              <h3>Application tracker is not connected yet.</h3>
+              <p class="muted">No applications are submitted or tracked by the agent today. The planned tracker will show each application's progress.</p>
+              <div class="tracker-stages"><span>Shortlisted</span><span>Applied</span><span>Interview</span><span>Outcome</span></div>
+            </div>
+          </section>
         </div>
-        <h2>Saved jobs</h2>
-        <div class="panel">
-          <p id="saved-status" class="muted" role="status" aria-live="polite"></p>
-          <div id="saved-results" class="job-list"></div>
-        </div>
-      </section>
-      <h2>Agent modules</h2>
-      <div id="modules" class="modules"></div>
+      </div>
     </section>
   </main>
 </body>
