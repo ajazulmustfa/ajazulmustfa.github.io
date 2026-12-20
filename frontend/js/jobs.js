@@ -4,6 +4,7 @@ const panel = document.getElementById("job-finder");
 const form = document.getElementById("job-search-form");
 const searchButton = document.getElementById("job-search-button");
 const jobStatus = document.getElementById("job-status");
+const actionStatus = document.getElementById("job-action-status");
 const results = document.getElementById("job-results");
 const savedStatus = document.getElementById("saved-status");
 const savedResults = document.getElementById("saved-results");
@@ -12,10 +13,21 @@ let token = "";
 let version = 0;
 let savedAvailable = false;
 let saving = false;
+let activityListener = null;
+
+function reportActivity(message) {
+  if (activityListener) activityListener(message);
+}
+
+function showActionStatus(message) {
+  actionStatus.textContent = message;
+  savedStatus.textContent = message;
+}
 
 export function clearJobFinder() {
   version++;
   token = "";
+  activityListener = null;
   savedAvailable = false;
   saving = false;
   panel.hidden = true;
@@ -23,13 +35,15 @@ export function clearJobFinder() {
   results.replaceChildren();
   savedResults.replaceChildren();
   jobStatus.textContent = "";
+  actionStatus.textContent = "";
   savedStatus.textContent = "";
   searchButton.disabled = false;
 }
 
-export function openJobFinder(accessToken) {
+export function openJobFinder(accessToken, onActivity = null) {
   clearJobFinder();
   token = accessToken;
+  activityListener = onActivity;
   panel.hidden = false;
   loadSavedJobs();
 }
@@ -40,6 +54,8 @@ async function findJobs(event) {
   const current = version;
   searchButton.disabled = true;
   results.replaceChildren();
+  actionStatus.textContent = "";
+  reportActivity("Manual job search started.");
   jobStatus.textContent = "Searching configured employer job boards…";
 
   try {
@@ -55,8 +71,14 @@ async function findJobs(event) {
     if (response.successful === 0) message = "No boards could be reached. Try again later.";
     if (response.warnings.length) message += " " + response.warnings.join("; ");
     jobStatus.textContent = message;
+    reportActivity(response.successful === 0
+      ? "Job search could not reach any boards."
+      : response.jobs.length + " matching jobs · " + coverage);
   } catch (error) {
-    if (current === version) jobStatus.textContent = error.message;
+    if (current === version) {
+      jobStatus.textContent = error.message;
+      reportActivity("Manual job search failed.");
+    }
   } finally {
     if (current === version) searchButton.disabled = false;
   }
@@ -70,8 +92,12 @@ async function loadSavedJobs() {
     if (current !== version) return;
     savedAvailable = true;
     renderSavedJobs(jobs);
+    reportActivity("Saved jobs loaded: " + jobs.length + ".");
   } catch (error) {
-    if (current === version) savedStatus.textContent = error.message;
+    if (current === version) {
+      savedStatus.textContent = error.message;
+      reportActivity("Saved jobs could not be loaded.");
+    }
   }
 }
 
@@ -86,7 +112,7 @@ function renderSavedJobs(jobs) {
 async function changeSavedJob(job, remove, button) {
   if (!token || saving) return;
   if (!savedAvailable) {
-    savedStatus.textContent = "Saved jobs are unavailable. Check backend configuration.";
+    showActionStatus("Saved jobs are unavailable. Check backend configuration.");
     return;
   }
   const current = version;
@@ -98,9 +124,13 @@ async function changeSavedJob(job, remove, button) {
       : await api.saveJob(token, job);
     if (current !== version) return;
     renderSavedJobs(jobs);
-    if (!remove) savedStatus.textContent = "Job saved.";
+    showActionStatus(remove ? "Job removed. " + jobs.length + " saved." : "Job saved. " + jobs.length + " saved.");
+    reportActivity(remove ? "Job removed from shortlist." : "Job added to shortlist.");
   } catch (error) {
-    if (current === version) savedStatus.textContent = error.message;
+    if (current === version) {
+      showActionStatus(error.message);
+      reportActivity("Saved job update failed.");
+    }
   } finally {
     if (current === version) {
       saving = false;

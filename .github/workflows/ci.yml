@@ -53,3 +53,24 @@ jobs:
           done
       - name: Test frontend API client
         run: node --test tests/api.test.mjs
+  agent-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser test dependency
+        run: |
+          npm install --no-save --no-package-lock playwright@1.57.0
+          npx playwright install --with-deps chromium
+      - name: Test agent dashboard in browser
+        run: node tests/agent-browser.cjs
+      - name: Save desktop and mobile test previews
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-test-previews
+          path: agent-previews/
+          if-no-files-found: ignore
