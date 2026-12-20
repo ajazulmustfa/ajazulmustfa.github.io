@@ -61,6 +61,7 @@ Try http://localhost:8080/api/v1/profile or use Postman.
 | GET | /api/v1/auth/me | Authenticated identity |
 | POST | /api/v1/auth/logout | Revoke the current access token in this process |
 | GET | /api/v1/admin/overview | Admin-only summary |
+| GET | /api/v1/admin/agent | Admin-only ID7M dashboard status |
 
 ## Authentication
 
@@ -84,3 +85,26 @@ GitHub Pages hosts static files and cannot run a Go server. The Pages workflow r
 For live API calls, deploy the backend separately over HTTPS (such as on EC2) and set the public repository Actions variable `PORTFOLIO_API_BASE` to the deployed HTTPS URL ending in `/api/v1`. The browser then calls the real Go endpoints directly; it does not silently fall back to snapshots on API failures. See [contact setup](backend/CONTACT_SETUP.md) for Resend and CORS.
 
 Backend hosting and email credentials are not provisioned by the frontend deployment. The custom domain and existing portfolio assets are unchanged.
+
+## ID7M AI Agent — Phase 1
+
+The portfolio footer links to `/agent/`. The public homepage remains the portfolio.
+The static agent page contains only a login form and empty dashboard shell. The
+dashboard is shown after successful login, identity verification and a successful
+admin-only API response. The Go server decides which modules are available.
+Job discovery, resume matching, applications and tracking are planned, not active.
+
+For local development, configure admin credentials using [admin setup](backend/AUTH_SETUP.md),
+run the Go server and open http://localhost:8080/agent/. For Pages, deploy the
+updated Go backend behind HTTPS and set `PORTFOLIO_API_BASE` to its public
+HTTPS API URL. Allow `https://ajazul.is-a.dev` (and the GitHub Pages origin
+if needed) in the backend's `CONTACT_ALLOWED_ORIGIN` environment variable.
+When the API URL is absent or insecure the sign-in button stays disabled.
+
+Only the public API URL belongs in frontend configuration. The JWT is held in
+page memory, not browser storage or the URL; refreshing or leaving the page
+requires sign-in again. It expires after at most 15 minutes. Signing out calls
+the existing logout endpoint; if that request fails, the browser still clears
+its local session but cannot guarantee server-side revocation. No credentials
+or private API responses are included in Pages snapshots. The static login
+page itself is public; actual dashboard access is enforced by Go.
