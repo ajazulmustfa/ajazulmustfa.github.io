@@ -47,6 +47,7 @@ func NewRouter(send handlers.SendContactFunc) http.Handler {
 	admin.Use(auth.Authenticate, auth.Authorize)
 	{
 		admin.GET("/overview", handlers.AdminOverview)
+		admin.GET("/agent", handlers.AgentDashboard)
 	}
 
 	router.NoRoute(routeNotFound)

@@ -1,8 +1,8 @@
 # Admin API authentication
 
 Public portfolio endpoints remain public. Only admin APIs require a JWT with the
-`admin` role. No user registration, default credentials or public admin links
-are provided.
+`admin` role. No user registration or default credentials are provided. The portfolio footer
+links to a public login shell; its dashboard API remains admin-only.
 
 All authentication and authorization code lives in `backend/auth.go`. The Gin
 routes in `routes.go` use the named `Authenticate` and `Authorize` methods.
@@ -45,7 +45,8 @@ process-wide rate limit of eight requests per minute.
 3. GET `http://localhost:8080/api/v1/auth/me` to view the authenticated email
    and role.
 4. GET `http://localhost:8080/api/v1/admin/overview` to view the protected
-   operational summary.
+   operational summary, or GET `http://localhost:8080/api/v1/admin/agent`
+   to view the private agent dashboard status.
 5. POST `http://localhost:8080/api/v1/auth/logout` with the same bearer token
    to revoke it. The next authenticated request with that token returns 401.
 
