@@ -63,6 +63,10 @@ Try http://localhost:8080/api/v1/profile or use Postman.
 | POST | /api/v1/auth/logout | Revoke the current access token in this process |
 | GET | /api/v1/admin/overview | Admin-only summary |
 | GET | /api/v1/admin/agent | Admin-only ID7M dashboard status |
+| GET | /api/v1/admin/jobs | Search configured public employer job boards |
+| GET | /api/v1/admin/jobs/saved | List private saved jobs |
+| POST | /api/v1/admin/jobs/saved | Save a job bookmark |
+| POST | /api/v1/admin/jobs/saved/remove | Remove a bookmark |
 
 ## Authentication
 
@@ -87,13 +91,13 @@ For live API calls, deploy the backend separately over HTTPS (such as on EC2) an
 
 Backend hosting and email credentials are not provisioned by the frontend deployment. The custom domain and existing portfolio assets are unchanged.
 
-## ID7M AI Agent — Phase 1
+## ID7M AI Agent — Phase 2
 
 The portfolio navigation and footer link to `/agent/`. The public homepage remains the portfolio.
 The static agent page contains only a login form and empty dashboard shell. The
 dashboard is shown after successful login, identity verification and a successful
 admin-only API response. The Go server decides which modules are available.
-Job discovery, resume matching, applications and tracking are planned, not active.
+Job discovery is implemented; configure authorized job boards to enable live searches. Resume matching, application automation and tracking remain planned. See [Job Finder setup](backend/JOBS_SETUP.md).
 
 For local development, configure admin credentials using [admin setup](backend/AUTH_SETUP.md),
 run the Go server and open http://localhost:8080/agent/. For Pages, deploy the

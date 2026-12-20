@@ -65,6 +65,12 @@ func registerAdminRoutes(api *gin.RouterGroup, auth *AuthService) {
 	admin.Use(auth.Authenticate, auth.Authorize)
 	admin.GET("/overview", handlers.AdminOverview)
 	admin.GET("/agent", handlers.AgentDashboard)
+
+	jobs := handlers.NewJobHandler()
+	admin.GET("/jobs", middleware.RateLimit(6), jobs.Search)
+	admin.GET("/jobs/saved", jobs.ListSaved)
+	admin.POST("/jobs/saved", jobs.Save)
+	admin.POST("/jobs/saved/remove", jobs.Remove)
 }
 
 func routeNotFound(c *gin.Context) {

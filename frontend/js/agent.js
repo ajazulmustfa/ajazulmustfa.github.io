@@ -1,4 +1,5 @@
 import * as api from "./agent-api.js";
+import { openJobFinder, clearJobFinder } from "./jobs.js";
 
 const loginPanel = document.getElementById("login-panel");
 const dashboardPanel = document.getElementById("dashboard");
@@ -19,6 +20,7 @@ function showStatus(message) {
 
 function clearSession(message) {
   sessionVersion++;
+  clearJobFinder();
   accessToken = "";
   clearTimeout(expiryTimer);
   form.reset();
@@ -48,6 +50,7 @@ function renderDashboard(user, data) {
   }
   loginPanel.hidden = true;
   dashboardPanel.hidden = false;
+  if (data.phase >= 2) openJobFinder(accessToken);
   document.getElementById("dashboard-title").focus();
   showStatus("");
 }

@@ -13,10 +13,10 @@ type agentModule struct {
 
 func AgentDashboard(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
-		"phase":      1,
+		"phase":      2,
 		"automation": "disabled",
 		"modules": []agentModule{
-			{Name: "Job finder", Status: "planned"},
+			{Name: "Job finder", Status: "available"},
 			{Name: "Resume matching", Status: "planned"},
 			{Name: "Applications", Status: "planned"},
 			{Name: "Application tracker", Status: "planned"},

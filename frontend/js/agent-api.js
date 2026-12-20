@@ -40,6 +40,11 @@ async function request(path, method, token, body) {
       429: "Too many login attempts. Try again in a minute.",
       503: "Admin login is not configured.",
     };
+    if (path.startsWith("/admin/jobs")) {
+      if (response.status === 503) throw new Error("This job feature is not configured on the backend.");
+      if (response.status === 400) throw new Error("Invalid job or filters.");
+      if (response.status === 409) throw new Error("Saved jobs limit reached.");
+    }
     throw new Error(messages[response.status] || "Request failed. Please try again.");
   }
   return response.status === 204 ? null : response.json();
@@ -59,4 +64,21 @@ export function dashboard(token) {
 
 export function logout(token) {
   return request("/auth/logout", "POST", token);
+}
+
+export function searchJobs(token, location, workplace) {
+  const query = new URLSearchParams({ location, workplace });
+  return request("/admin/jobs?" + query, "GET", token);
+}
+
+export function savedJobs(token) {
+  return request("/admin/jobs/saved", "GET", token);
+}
+
+export function saveJob(token, job) {
+  return request("/admin/jobs/saved", "POST", token, job);
+}
+
+export function removeSavedJob(token, applyUrl) {
+  return request("/admin/jobs/saved/remove", "POST", token, { applyUrl });
 }

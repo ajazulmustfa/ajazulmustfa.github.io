@@ -323,3 +323,65 @@ test("portfolio menu, dialog and project filtering still work", async function t
   assert.equal(backend.attributes["aria-pressed"], "true");
   assert.equal(backend.disabled, false);
 });
+
+test("job finder requests stay authenticated and use encoded filters", async function testJobAPI() {
+  globalThis.window = {
+    PORTFOLIO_API_BASE: "/api/v1",
+    location: { protocol: "https:", hostname: "ajazul.is-a.dev" },
+  };
+  const calls = [];
+  globalThis.fetch = async function mockJobAPI(url, options) {
+    calls.push({ url, options });
+    return Response.json([]);
+  };
+  const api = await import("../frontend/js/agent-api.js?jobs");
+  const job = { title: "Go Engineer", applyUrl: "https://jobs.ashbyhq.com/example/id/application" };
+  await api.searchJobs("admin-token", "Saudi Arabia", "Remote");
+  await api.savedJobs("admin-token");
+  await api.saveJob("admin-token", job);
+  await api.removeSavedJob("admin-token", job.applyUrl);
+  assert.deepEqual(calls.map(getCallURL), [
+    "/api/v1/admin/jobs?location=Saudi+Arabia&workplace=Remote",
+    "/api/v1/admin/jobs/saved",
+    "/api/v1/admin/jobs/saved",
+    "/api/v1/admin/jobs/saved/remove",
+  ]);
+  for (const call of calls) {
+    assert.equal(call.options.headers.Authorization, "Bearer admin-token");
+    assert.equal(call.options.cache, "no-store");
+    assert.equal(call.options.redirect, "error");
+  }
+  assert.deepEqual(JSON.parse(calls[2].options.body), job);
+  assert.deepEqual(JSON.parse(calls[3].options.body), { applyUrl: job.applyUrl });
+});
+
+test("job finder clears results and ignores an outstanding response when signed out", async function testJobSessionCleanup() {
+  const elements = new Map();
+  function element(id) {
+    if (!elements.has(id)) elements.set(id, new AgentElement());
+    return elements.get(id);
+  }
+  globalThis.document = { getElementById: element, createElement() { return new AgentElement(); } };
+  let finishSearch;
+  const pending = new Promise(function waitForSearch(resolve) { finishSearch = resolve; });
+  globalThis.fetch = async function mockJobAPI(url) {
+    if (url.includes("/jobs?")) return pending;
+    return Response.json([]);
+  };
+  const { openJobFinder, clearJobFinder } = await import("../frontend/js/jobs.js?cleanup");
+  openJobFinder("test-token");
+  assert.equal(element("job-finder").hidden, false);
+  element("job-location").value = "India";
+  element("job-workplace").value = "Remote";
+  const search = element("job-search-form").events.submit({ preventDefault() {} });
+  clearJobFinder();
+  finishSearch(Response.json({
+    jobs: [{ title: "Go Engineer", company: "Example", applyUrl: "https://jobs.ashbyhq.com/example/id/application" }],
+    boards: 1, successful: 1, warnings: [],
+  }));
+  await search;
+  assert.equal(element("job-finder").hidden, true);
+  assert.equal(element("job-results").children.length, 0);
+  assert.equal(element("saved-results").children.length, 0);
+  assert.equal(element("job-status").textContent, "");
+});
