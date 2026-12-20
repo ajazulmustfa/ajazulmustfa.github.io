@@ -9,6 +9,20 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: portfolio_test
+          POSTGRES_PASSWORD: ci_test_only
+          POSTGRES_DB: portfolio_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U portfolio_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -22,6 +36,8 @@ jobs:
           go mod verify
           go mod tidy -diff
       - name: Test Go APIs
+        env:
+          TEST_DATABASE_URL: postgres://portfolio_test:ci_test_only@localhost:5432/portfolio_test?sslmode=disable
         working-directory: backend
         run: |
           go test -mod=readonly -race ./...

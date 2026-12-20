@@ -1,14 +1,17 @@
 package main
 
 import (
+	"context"
 	"log"
 	"net/http"
 	"os"
 	"time"
 
+	"portfolio/database"
 	"portfolio/services"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func Run() {
@@ -21,9 +24,14 @@ func Run() {
 		port = "8080"
 	}
 
+	pool := openSavedJobsDatabase()
+	if pool != nil {
+		defer pool.Close()
+	}
+
 	server := &http.Server{
 		Addr:              ":" + port,
-		Handler:           NewRouter(services.SendContact),
+		Handler:           newRouter(services.SendContact, pool),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      20 * time.Second,
@@ -31,5 +39,31 @@ func Run() {
 	}
 
 	log.Printf("Portfolio listening on http://localhost:%s", port)
-	log.Fatal(server.ListenAndServe())
+	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		if pool != nil {
+			pool.Close()
+		}
+		log.Fatal("Portfolio server stopped unexpectedly")
+	}
+}
+
+func openSavedJobsDatabase() *pgxpool.Pool {
+	databaseURL := os.Getenv("DATABASE_URL")
+	if databaseURL == "" {
+		log.Print("Saved jobs disabled: configure DATABASE_URL.")
+		return nil
+	}
+	ctx := context.Background()
+	pool, err := database.Open(ctx, databaseURL)
+	if err != nil {
+		log.Print("Saved jobs disabled: database connection failed.")
+		return nil
+	}
+	if err := database.Migrate(ctx, pool); err != nil {
+		pool.Close()
+		log.Print("Saved jobs disabled: database migration failed.")
+		return nil
+	}
+	log.Print("Saved jobs database ready.")
+	return pool
 }

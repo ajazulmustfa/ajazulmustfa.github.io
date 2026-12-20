@@ -4,11 +4,11 @@ import (
 	"errors"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"portfolio/models"
 	"portfolio/services"
@@ -21,32 +21,9 @@ type JobHandler struct {
 	configError error
 }
 
-func NewJobHandler() *JobHandler {
+func NewJobHandler(pool *pgxpool.Pool) *JobHandler {
 	boards, err := services.ParseJobBoards(os.Getenv("JOB_BOARDS"))
-	path := privateSavedPath(os.Getenv("JOB_SAVED_FILE"))
-
-	return &JobHandler{boards: boards, saved: services.NewSavedJobs(path), configError: err}
-}
-
-// Require an absolute path outside the static frontend root.
-func privateSavedPath(path string) string {
-	path = strings.TrimSpace(path)
-	if !filepath.IsAbs(path) {
-		return ""
-	}
-	frontend := os.Getenv("FRONTEND_DIR")
-	if frontend == "" {
-		frontend = "../frontend"
-	}
-	root, err := filepath.Abs(frontend)
-	if err != nil {
-		return ""
-	}
-	relative, err := filepath.Rel(root, filepath.Clean(path))
-	if err != nil || (relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))) {
-		return ""
-	}
-	return filepath.Clean(path)
+	return &JobHandler{boards: boards, saved: services.NewSavedJobs(pool), configError: err}
 }
 
 func (h *JobHandler) Search(c *gin.Context) {
@@ -67,7 +44,7 @@ func (h *JobHandler) Search(c *gin.Context) {
 }
 
 func (h *JobHandler) ListSaved(c *gin.Context) {
-	jobs, err := h.saved.List()
+	jobs, err := h.saved.List(c.Request.Context())
 	writeSavedResponse(c, jobs, err)
 }
 
@@ -77,7 +54,7 @@ func (h *JobHandler) Save(c *gin.Context) {
 		utils.Error(c, http.StatusBadRequest, "Invalid job")
 		return
 	}
-	jobs, err := h.saved.Save(job)
+	jobs, err := h.saved.Save(c.Request.Context(), job)
 	writeSavedResponse(c, jobs, err)
 }
 
@@ -89,7 +66,7 @@ func (h *JobHandler) Remove(c *gin.Context) {
 		utils.Error(c, http.StatusBadRequest, "Invalid job")
 		return
 	}
-	jobs, err := h.saved.Remove(request.ApplyURL)
+	jobs, err := h.saved.Remove(c.Request.Context(), request.ApplyURL)
 	writeSavedResponse(c, jobs, err)
 }
 

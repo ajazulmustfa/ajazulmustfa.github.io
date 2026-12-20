@@ -16,7 +16,7 @@ with the names and board slugs you have permission to use):
 
 ```sh
 JOB_BOARDS=Company One=company-one,Company Two=company-two
-JOB_SAVED_FILE=/home/ec2-user/.local/share/id7m/saved-jobs.json
+DATABASE_URL=postgresql://USER:PASSWORD@HOST/ajazul_db?sslmode=verify-full
 ```
 
 The first value is a comma-separated list of up to eight `Company Name=board-slug`
@@ -30,12 +30,10 @@ For the EC2 systemd service, use `sudo systemctl edit portfolio-api` and add:
 ```ini
 [Service]
 Environment="JOB_BOARDS=Company One=company-one,Company Two=company-two"
-Environment="JOB_SAVED_FILE=/home/ec2-user/.local/share/id7m/saved-jobs.json"
+EnvironmentFile=/etc/portfolio/portfolio.env
 ```
 
-Keep the existing JWT and API configuration. The service account must be able to
-write to the private saved-job directory. Do not place the data file under the
-web root, a public repository, a public symlink or GitHub Pages. Restart the
+Keep the existing JWT and API configuration. Keep DATABASE_URL in the existing private environment file (root-owned, mode 0600); do not paste credentials in the terminal output, source code, or GitHub. Restart the
 service after deploying the updated binary and configuration. The frontend
 continues to use the existing HTTPS API base URL.
 
@@ -59,23 +57,37 @@ continues to use the existing HTTPS API base URL.
   A zero-result search does not mean no jobs exist elsewhere. Verify the actual
   job requirements and availability on the official application page.
 
-## Persistence decision
+## PostgreSQL persistence
 
-SQLite is a good next step for a richer application tracker, indexed status
-queries or multiple concurrent writers. This phase only saves at most 200 bookmarks
-for one admin on one EC2 process. A private JSON file with a mutex, restricted
-permissions and atomic replacement avoids another dependency and the extra build
-pressure observed on the 913 MiB EC2 instance. Saved jobs survive restart when the
-file is configured. They are bookmarks, not a real-time availability guarantee,
-and may become stale. Back up the data file separately. For multiple processes
-or a more complex tracker, migrate to SQLite or a shared database.
+Saved bookmarks now use Neon PostgreSQL via pgx/v5. Set DATABASE_URL on the
+backend only, using the Neon connection URL for ajazul_db. The pool supports
+transaction pooling and always verifies the server TLS certificate and hostname.
+It allows at most three connections, with an eight-second connection timeout
+and an eight-second deadline for each saved-job operation.
+
+On backend startup, the embedded migration in database/migrations creates
+saved_jobs and schema_migrations transactionally. The database role needs
+permission to create these tables. Startup migrations are serialized and
+already-applied versions are skipped. No database is contacted during static
+site export. If the connection or migration fails, saved-job endpoints return
+503 while the public portfolio and job search continue to work. After fixing
+the configuration, restart the service. Connection errors in startup logs
+are intentionally generic.
+
+The 200-bookmark limit and duplicate apply-link handling remain in place.
+SQL parameters carry job data; bookmarks persist across server restarts.
+The old JSON file is not read, deleted or automatically imported. If it contains
+existing bookmarks, retain a private backup and arrange a separate import before
+switching storage. Bookmarks may become stale; verify the application page.
 
 ## Test
 
 Run `go test -race ./...` from backend and `node --test tests/api.test.mjs` from
-the repository root. Tests use mock HTTP responses and temporary files, not live
-job boards, and exercise the admin route protection. Manual verification requires
-a deployed backend with permitted boards configured and a signed-in admin.
+the repository root. PostgreSQL integration tests use TEST_DATABASE_URL with a
+disposable test database (never the real Neon database); they use a uniquely
+named schema and remove it afterward. Without the variable, these tests skip.
+CI starts a temporary PostgreSQL service and runs them automatically alongside
+JWT, search, and frontend tests. Never use production credentials in CI.
 
 No applications are sent automatically. Opening an application link requires a
 manual user action; the only write endpoints manage private bookmarks.

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -88,33 +87,5 @@ func TestJobBoardConfig(t *testing.T) {
 	}
 	if _, err := ParseJobBoards("Unsafe=https://example.com"); err == nil {
 		t.Fatal("accepted arbitrary URL")
-	}
-}
-
-func TestSavedJobsPersistAndRemove(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "saved.json")
-	store := NewSavedJobs(path)
-	job, ok := matchJob(JobBoard{Company: "Example", Slug: "example"}, testPosting(time.Now()), models.JobFilters{}, time.Now())
-	if !ok {
-		t.Fatal("test job did not match")
-	}
-	for i := 0; i < 2; i++ {
-		jobs, err := store.Save(job)
-		if err != nil || len(jobs) != 1 {
-			t.Fatalf("save: %+v, %v", jobs, err)
-		}
-	}
-	reopened := NewSavedJobs(path)
-	jobs, err := reopened.List()
-	if err != nil || len(jobs) != 1 || jobs[0].ApplyURL != job.ApplyURL {
-		t.Fatalf("persisted jobs: %+v, %v", jobs, err)
-	}
-	jobs, err = reopened.Remove(job.ApplyURL)
-	if err != nil || len(jobs) != 0 {
-		t.Fatalf("remove: %+v, %v", jobs, err)
-	}
-	job.ApplyURL = "javascript:alert(1)"
-	if _, err := store.Save(job); err != ErrInvalidJob {
-		t.Fatalf("unsafe job accepted: %v", err)
 	}
 }
