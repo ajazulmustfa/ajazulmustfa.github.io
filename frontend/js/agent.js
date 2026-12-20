@@ -44,19 +44,39 @@ function renderDashboard(user, data) {
   const modules = document.getElementById("modules");
   modules.replaceChildren();
   for (const item of data.modules) {
-    const card = document.createElement("article");
-    card.className = "panel module";
-    const title = document.createElement("h3");
-    title.textContent = item.name;
-    const detail = document.createElement("p");
-    detail.textContent = item.status;
-    card.append(title, detail);
-    modules.append(card);
+    modules.append(createModuleCard(item));
   }
   loginPanel.hidden = true;
   dashboardPanel.hidden = false;
   document.getElementById("dashboard-title").focus();
   showStatus("");
+}
+
+function createModuleCard(item) {
+  const card = document.createElement("article");
+  card.className = "panel module";
+
+  const title = document.createElement("h3");
+  title.textContent = item.name;
+  const detail = document.createElement("p");
+  detail.textContent = item.status;
+
+  card.append(title, detail);
+  return card;
+}
+
+function startSession(session, startedAt) {
+  if (!session.access_token || !Number.isFinite(session.expires_in) || session.expires_in <= 0) {
+    throw new Error("Invalid session response.");
+  }
+  accessToken = session.access_token;
+  const remaining = Math.min(session.expires_in, 900) * 1000 - (Date.now() - startedAt);
+  if (remaining <= 0) {
+    expireSession();
+    return false;
+  }
+  expiryTimer = setTimeout(expireSession, remaining);
+  return true;
 }
 
 async function signIn(event) {
@@ -71,16 +91,7 @@ async function signIn(event) {
   try {
     const session = await api.login(email.value, enteredPassword);
     if (version !== sessionVersion) return;
-    if (!session.access_token || !Number.isFinite(session.expires_in) || session.expires_in <= 0) {
-      throw new Error("Invalid session response.");
-    }
-    accessToken = session.access_token;
-    const remaining = Math.min(session.expires_in, 900) * 1000 - (Date.now() - startedAt);
-    if (remaining <= 0) {
-      expireSession();
-      return;
-    }
-    expiryTimer = setTimeout(expireSession, remaining);
+    if (!startSession(session, startedAt)) return;
     const user = await api.identity(accessToken);
     if (version !== sessionVersion) return;
     if (user.role !== "admin") throw new Error("Administrator access required.");

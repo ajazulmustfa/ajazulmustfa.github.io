@@ -89,6 +89,10 @@ func (s *AuthService) Login(request models.LoginRequest) (models.TokenResponse, 
 		return models.TokenResponse{}, ErrInvalidCredentials
 	}
 
+	return s.createAccessToken()
+}
+
+func (s *AuthService) createAccessToken() (models.TokenResponse, error) {
 	id := make([]byte, 16)
 	if _, err := rand.Read(id); err != nil {
 		return models.TokenResponse{}, err

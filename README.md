@@ -8,12 +8,13 @@ Personal developer portfolio using a Go (Gin) REST API and plain HTML, CSS and J
 backend/
   main.go          Entry point
   application.go   HTTP server
-  routes.go        API routes and local frontend serving
+  routes.go        Public, authentication and admin route groups
+  auth.go          Login, JWT verification, admin authorization and logout
   handlers/        HTTP request and response handling
   services/        Project filtering, contact validation and email delivery
   repository/      Portfolio content (no database needed)
   models/          Request and response structs
-  middleware/      JWT authentication, role authorization, CORS and rate limits
+  middleware/      CORS and rate limits
   utils/           JSON responses
   export.go        Read-only API snapshots for GitHub Pages
 frontend/

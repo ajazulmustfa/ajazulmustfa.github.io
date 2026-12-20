@@ -2,10 +2,14 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 
-test("live frontend uses the Go API for project filtering and details", async () => {
+function getCallURL(call) {
+  return call.url;
+}
+
+test("live frontend uses the Go API for project filtering and details", async function testLivePortfolio() {
   globalThis.window = { PORTFOLIO_API_BASE: "https://api.example.com/api/v1/" };
   const calls = [];
-  globalThis.fetch = async (url, options) => {
+  globalThis.fetch = async function mockLiveAPI(url, options) {
     calls.push({ url, options });
     return new Response(JSON.stringify({ status: "sent" }), { status: 200 });
   };
@@ -17,7 +21,7 @@ test("live frontend uses the Go API for project filtering and details", async ()
   const inquiry = { name: "Jane", email: "jane@example.com", type: "Other", message: "Hello" };
   await api.sendContact(inquiry);
 
-  assert.deepEqual(calls.map(call => call.url), [
+  assert.deepEqual(calls.map(getCallURL), [
     "https://api.example.com/api/v1/profile",
     "https://api.example.com/api/v1/projects?type=backend",
     "https://api.example.com/api/v1/projects/stats",
@@ -27,10 +31,10 @@ test("live frontend uses the Go API for project filtering and details", async ()
   assert.deepEqual(JSON.parse(calls[3].options.body), inquiry);
 });
 
-test("Pages mode requests generated read-only snapshots", async () => {
+test("Pages mode requests generated read-only snapshots", async function testPagesSnapshots() {
   globalThis.window = { PORTFOLIO_API_BASE: "" };
   const paths = [];
-  globalThis.fetch = async url => {
+  globalThis.fetch = async function mockSnapshots(url) {
     paths.push(url);
     return new Response("{}", { status: 200 });
   };
@@ -44,13 +48,13 @@ test("Pages mode requests generated read-only snapshots", async () => {
     "./api-data/projects/category/cloud.json",
     "./api-data/projects/cloud.json",
   ]);
-  assert.throws(() => api.sendContact({}), /email address/);
+  assert.throws(api.sendContact.bind(null, {}), /email address/);
 });
 
-test("live API errors are displayed instead of silently loading stale data", async () => {
+test("live API errors are displayed instead of silently loading stale data", async function testLiveAPIErrors() {
   globalThis.window = { PORTFOLIO_API_BASE: "/api/v1" };
   let calls = 0;
-  globalThis.fetch = async () => {
+  globalThis.fetch = async function mockUnavailableAPI() {
     calls++;
     return new Response('{"error":"Email service unavailable"}', { status: 503 });
   };
@@ -59,13 +63,13 @@ test("live API errors are displayed instead of silently loading stale data", asy
   assert.equal(calls, 1);
 });
 
-test("agent uses live login, identity, admin dashboard and logout only", async () => {
+test("agent uses live login, identity, admin dashboard and logout only", async function testAgentRequests() {
   globalThis.window = {
     PORTFOLIO_API_BASE: "https://api.example.com/api/v1/",
     location: { protocol: "https:", hostname: "ajazul.is-a.dev" },
   };
   const calls = [];
-  globalThis.fetch = async (url, options) => {
+  globalThis.fetch = async function mockAgentAPI(url, options) {
     calls.push({ url, options });
     if (url.endsWith("/logout")) return new Response(null, { status: 204 });
     return new Response('{"access_token":"test-token"}', { status: 200 });
@@ -76,7 +80,7 @@ test("agent uses live login, identity, admin dashboard and logout only", async (
   await api.identity(session.access_token);
   await api.dashboard(session.access_token);
   assert.equal(await api.logout(session.access_token), null);
-  assert.deepEqual(calls.map(call => call.url), [
+  assert.deepEqual(calls.map(getCallURL), [
     "https://api.example.com/api/v1/auth/login",
     "https://api.example.com/api/v1/auth/me",
     "https://api.example.com/api/v1/admin/agent",
@@ -94,8 +98,8 @@ test("agent uses live login, identity, admin dashboard and logout only", async (
   }
 });
 
-test("agent never falls back to snapshots or sends credentials over insecure remote HTTP", async () => {
-  globalThis.fetch = async () => { assert.fail("unexpected network request"); };
+test("agent never falls back to snapshots or sends credentials over insecure remote HTTP", async function testInsecureAgentAPI() {
+  globalThis.fetch = async function rejectNetworkRequest() { assert.fail("unexpected network request"); };
   for (const [index, base] of ["", "http://api.example.com/api/v1", "/api/v1"].entries()) {
     globalThis.window = {
       PORTFOLIO_API_BASE: base,
@@ -108,16 +112,20 @@ test("agent never falls back to snapshots or sends credentials over insecure rem
   }
 });
 
-test("agent handles authorization failures without displaying server-provided errors", async () => {
+test("agent handles authorization failures without displaying server-provided errors", async function testAgentAuthErrors() {
   globalThis.window = {
     PORTFOLIO_API_BASE: "/api/v1",
     location: { protocol: "http:", hostname: "localhost" },
   };
   const api = await import("../frontend/js/agent-api.js?agent-local");
   assert.equal(api.agentAPIAvailable, true);
-  globalThis.fetch = async () => new Response('{"error":"private details"}', { status: 403 });
+  globalThis.fetch = async function mockForbidden() {
+    return new Response('{"error":"private details"}', { status: 403 });
+  };
   await assert.rejects(api.dashboard("test-token"), /^Error: Access denied\.$/);
-  globalThis.fetch = async () => new Response("{}", { status: 401 });
+  globalThis.fetch = async function mockUnauthorized() {
+    return new Response("{}", { status: 401 });
+  };
   await assert.rejects(api.identity("expired-token"), /expired session/);
 });
 
@@ -137,23 +145,24 @@ class AgentElement {
   reset() {}
 }
 
-test("agent UI reveals dashboard only after an admin response and clears it on logout", async () => {
+test("agent UI reveals dashboard only after an admin response and clears it on logout", async function testAgentDashboard() {
   const elements = new Map();
   function element(id) {
     if (!elements.has(id)) elements.set(id, new AgentElement());
     return elements.get(id);
   }
-  globalThis.document = { getElementById: element, createElement: () => new AgentElement() };
+  globalThis.document = { getElementById: element, createElement() { return new AgentElement(); } };
   globalThis.window = {
     PORTFOLIO_API_BASE: "/api/v1",
     location: { protocol: "http:", hostname: "localhost" },
     addEventListener() {},
   };
   let allowAdmin = false;
+  let expiresIn = 0;
   const calls = [];
-  globalThis.fetch = async (url) => {
+  globalThis.fetch = async function mockDashboardAPI(url) {
     calls.push(url);
-    if (url.endsWith("/login")) return Response.json({ access_token: "test-token", expires_in: 900 });
+    if (url.endsWith("/login")) return Response.json({ access_token: "test-token", expires_in: expiresIn });
     if (url.endsWith("/me")) return Response.json({ email: "admin@example.com", role: "admin" });
     if (url.endsWith("/agent")) {
       assert.equal(element("dashboard").hidden, true);
@@ -169,6 +178,11 @@ test("agent UI reveals dashboard only after an admin response and clears it on l
   const event = { preventDefault() {} };
   await submit(event);
   assert.equal(element("dashboard").hidden, true);
+  assert.equal(element("status").textContent, "Invalid session response.");
+  assert.deepEqual(calls, ["/api/v1/auth/login"]);
+  expiresIn = 900;
+  await submit(event);
+  assert.equal(element("dashboard").hidden, true);
   assert.equal(element("status").textContent, "Access denied.");
   allowAdmin = true;
   await submit(event);
@@ -182,7 +196,7 @@ test("agent UI reveals dashboard only after an admin response and clears it on l
   assert.equal(calls.at(-1), "/api/v1/auth/logout");
 });
 
-test("portfolio header links to the existing agent sign-in page", async () => {
+test("portfolio header links to the existing agent sign-in page", async function testAgentNavigation() {
   const homepage = await readFile(new URL("../frontend/index.html", import.meta.url), "utf8");
   const agent = await readFile(new URL("../frontend/agent/index.html", import.meta.url), "utf8");
   const actions = homepage.match(/<div class="nav-actions">([\s\S]*?)<\/div>/)?.[1];
@@ -190,4 +204,122 @@ test("portfolio header links to the existing agent sign-in page", async () => {
   assert.match(actions, /<a class="btn small secondary agent-link" href="\/agent\/" rel="nofollow">[\s\S]*?<svg[^>]*aria-hidden="true"[\s\S]*?AI Agent\s*<\/a>\s*<a[^>]*>Let's talk<\/a>/);
   assert.match(agent, /id="login-panel"/);
   assert.match(agent, /id="dashboard" hidden/);
+});
+
+test("public API handles a non-JSON server error", async function testNonJSONError() {
+  globalThis.window = { PORTFOLIO_API_BASE: "/api/v1" };
+  globalThis.fetch = async function mockServerError() {
+    return new Response("Bad gateway", { status: 502 });
+  };
+  const api = await import("../frontend/js/api.js?non-json");
+  await assert.rejects(api.get("profile"), /Request failed/);
+});
+
+test("scroll animation observes only off-screen elements and reveals them once", async function testScrollAnimation() {
+  let observer;
+  class TestObserver {
+    constructor(callback, options) {
+      this.callback = callback;
+      this.options = options;
+      this.observed = [];
+      this.removed = [];
+      observer = this;
+    }
+    observe(element) { this.observed.push(element); }
+    unobserve(element) { this.removed.push(element); }
+  }
+  globalThis.IntersectionObserver = TestObserver;
+  globalThis.window = {
+    innerHeight: 800,
+    IntersectionObserver: TestObserver,
+    matchMedia() { return { matches: false }; },
+  };
+  const { revealOnScroll } = await import("../frontend/js/animations.js?scroll");
+  const visible = { getBoundingClientRect() { return { top: 100 }; } };
+  let animationOptions;
+  const below = {
+    getBoundingClientRect() { return { top: 900 }; },
+    animate(frames, options) { animationOptions = options; },
+  };
+  revealOnScroll([visible, below]);
+  assert.deepEqual(observer.observed, [below]);
+  assert.equal(observer.options.threshold, 0.08);
+  observer.callback([{ target: below, isIntersecting: false }], observer);
+  assert.equal(animationOptions, undefined);
+  observer.callback([{ target: below, isIntersecting: true }], observer);
+  assert.deepEqual(observer.removed, [below]);
+  assert.equal(animationOptions.duration, 550);
+});
+
+class PortfolioElement extends AgentElement {
+  constructor() {
+    super();
+    this.dataset = {};
+    this.attributes = {};
+    const classes = new Set();
+    this.classList = {
+      contains(name) { return classes.has(name); },
+      toggle(name, enabled) { if (enabled) classes.add(name); else classes.delete(name); },
+      add(name) { classes.add(name); },
+      remove(name) { classes.delete(name); },
+    };
+  }
+  querySelectorAll() { return this.children; }
+  setAttribute(name, value) { this.attributes[name] = value; }
+  close() { this.closed = true; this.events.close(); }
+}
+
+test("portfolio menu, dialog and project filtering still work", async function testPortfolioUI() {
+  const elements = new Map();
+  function element(id) {
+    if (!elements.has(id)) elements.set(id, new PortfolioElement());
+    return elements.get(id);
+  }
+  const navLink = new PortfolioElement();
+  element("navigation").append(navLink);
+  globalThis.document = {
+    getElementById: element,
+    createElement() { return new PortfolioElement(); },
+    querySelectorAll() { return []; },
+    body: new PortfolioElement(),
+  };
+  globalThis.window = {
+    PORTFOLIO_API_BASE: "/api/v1",
+    matchMedia() { return { matches: true }; },
+  };
+
+  const paths = [];
+  globalThis.fetch = async function mockPortfolioAPI(url) {
+    paths.push(url);
+    if (url.endsWith("/profile")) return Response.json({ name: "Test", roles: [], highlights: [] });
+    if (url.endsWith("/experience")) return Response.json({ about: [], responsibilities: [] });
+    if (url.includes("/projects?")) {
+      return Response.json({ categories: [{ id: "all", label: "All" }, { id: "backend", label: "Backend" }], items: [] });
+    }
+    return Response.json([]);
+  };
+  await import("../frontend/js/app.js?portfolio-ui");
+  await new Promise(function waitForRender(resolve) { setImmediate(resolve); });
+  assert.equal(element("load-status").hidden, true);
+
+  const toggle = element("menu-toggle");
+  toggle.events.click();
+  assert.equal(toggle.attributes["aria-expanded"], "true");
+  navLink.events.click();
+  assert.equal(toggle.attributes["aria-expanded"], "false");
+
+  const dialog = element("project-dialog");
+  document.body.classList.add("dialog-open");
+  dialog.events.click({ target: navLink, currentTarget: dialog });
+  assert.equal(dialog.closed, undefined);
+  dialog.events.click({ target: dialog, currentTarget: dialog });
+  assert.equal(dialog.closed, true);
+  assert.equal(document.body.classList.contains("dialog-open"), false);
+
+  const [all, backend] = element("project-filters").children;
+  await backend.events.click();
+  assert.equal(paths.at(-1), "/api/v1/projects?type=backend");
+  assert.equal(all.attributes["aria-pressed"], "false");
+  assert.equal(backend.attributes["aria-pressed"], "true");
+  assert.equal(backend.disabled, false);
 });
