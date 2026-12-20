@@ -43,7 +43,7 @@ export function clearCareer() {
   el("discovery-form").reset();
   text("chat-state","AI not connected");
   text("chat-status","AI chat requires server configuration. Recent chat history goes to the configured provider when you send a message.");
-  for (const id of ["source-status","schedule-status","resume-status","discovery-status","application-status","advanced-action-status"]) text(id,"");
+  for (const id of ["source-status","schedule-status","schedule-summary","resume-status","discovery-status","application-status","advanced-action-status"]) text(id,"");
 }
 
 export function openCareer(accessToken, showChat) {
@@ -92,6 +92,7 @@ function renderState(state) {
   configured = true;
   el("extract-resume").disabled = !state.pdfAvailable;
   el("run-discovery").disabled = !state.workerEnabled || state.runs.some(isActiveRun);
+  text("schedule-summary", !state.workerEnabled ? "Discovery worker disabled on server." : state.settings.enabled ? "Recurring discovery enabled. Next due: " + new Date(state.settings.nextRunAt).toLocaleString() : "Recurring discovery is off.");
   renderSources(state.sources);
   renderRuns(state.runs);
   renderJobs(state.jobs);

@@ -24,6 +24,8 @@ function mockCareer(route,path) {
   if(path.endsWith("/sources")) {
     assert.equal(body.confirmed,true);
     careerState.sources = [{...body,id:1,verifiedAt:sample.publishedAt}];
+  } else if(path.endsWith("/settings")) {
+    careerState.settings = {...body,nextRunAt:sample.publishedAt};
   } else if(path.endsWith("/discovery")) {
     assert.equal(body.hours,72);
     careerState.runs = [{id:1,status:"complete",createdAt:sample.publishedAt,boards:1,successful:1,matches:1,warnings:[]}];
@@ -157,6 +159,10 @@ async function testCareerV1(page) {
   await page.locator("#source-confirm").check();
   await page.locator("#source-submit").click();
   await page.locator("#source-list").getByText("Example",{exact:true}).waitFor();
+  await page.locator("#schedule-enabled").check();
+  await page.locator("#save-schedule").click();
+  await page.locator("#schedule-status").filter({hasText:"Schedule saved"}).waitFor();
+  await page.locator("#schedule-summary").filter({hasText:"Recurring discovery enabled"}).waitFor();
   await page.locator("#run-discovery").click();
   await page.locator("#schedule-status").filter({hasText:"Discovery queued"}).waitFor();
   await page.locator("#nav-opportunities").click();

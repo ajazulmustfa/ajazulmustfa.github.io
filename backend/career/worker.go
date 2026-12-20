@@ -13,16 +13,18 @@ func (s *Service) RunWorker(ctx context.Context) {
 	if !s.WorkerEnabled() {
 		return
 	}
-	ticker := time.NewTicker(5 * time.Second)
-	defer ticker.Stop()
 	for {
 		if err := s.workerStep(ctx); err != nil && ctx.Err() == nil {
 			log.Print("Career discovery worker: operation failed")
 		}
+		timer := time.NewTimer(10 * time.Minute)
 		select {
 		case <-ctx.Done():
+			timer.Stop()
 			return
-		case <-ticker.C:
+		case <-s.wake:
+			timer.Stop()
+		case <-timer.C:
 		}
 	}
 }

@@ -19,6 +19,10 @@ func NewRouter(send handlers.SendContactFunc) http.Handler {
 }
 
 func newRouter(send handlers.SendContactFunc, pool *pgxpool.Pool) http.Handler {
+	return newRouterWithCareer(send, pool, career.New(pool))
+}
+
+func newRouterWithCareer(send handlers.SendContactFunc, pool *pgxpool.Pool, careerService *career.Service) http.Handler {
 	router := gin.New()
 	router.Use(gin.Recovery())
 	router.Use(middleware.CORS(os.Getenv("CONTACT_ALLOWED_ORIGIN")))
@@ -31,7 +35,7 @@ func newRouter(send handlers.SendContactFunc, pool *pgxpool.Pool) http.Handler {
 	api := router.Group("/api/v1")
 	registerPublicRoutes(api, send)
 	registerAuthRoutes(api, auth)
-	registerAdminRoutes(api, auth, pool)
+	registerAdminRoutes(api, auth, pool, careerService)
 
 	router.NoRoute(routeNotFound)
 	router.NoMethod(methodNotAllowed)
@@ -66,11 +70,10 @@ func registerAuthRoutes(api *gin.RouterGroup, auth *AuthService) {
 	routes.POST("/logout", auth.Authenticate, auth.LogoutHandler)
 }
 
-func registerAdminRoutes(api *gin.RouterGroup, auth *AuthService, pool *pgxpool.Pool) {
+func registerAdminRoutes(api *gin.RouterGroup, auth *AuthService, pool *pgxpool.Pool, careerService *career.Service) {
 	admin := api.Group("/admin")
 	admin.Use(auth.Authenticate, auth.Authorize)
 	admin.GET("/overview", handlers.AdminOverview)
-	careerService := career.New(pool)
 	admin.GET("/agent", handlers.CareerDashboard(careerService))
 
 	jobs := handlers.NewJobHandler(pool)

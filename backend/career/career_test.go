@@ -1,12 +1,14 @@
 package career
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -27,7 +29,7 @@ type fixtureTransport struct {
 
 func (f fixtureTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if req.URL.Host != f.expectedHost {
-		f.t.Fatal("unexpected request host")
+		return nil, fmt.Errorf("unexpected request host: %s", req.URL.Host)
 	}
 	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(f.body)), Header: make(http.Header)}, nil
 }
@@ -125,6 +127,38 @@ func TestAIResponseParsing(t *testing.T) {
 	}
 }
 
+func TestPDFExtraction(t *testing.T) {
+	if _, err := exec.LookPath("pdftotext"); err != nil {
+		t.Skip("optional pdftotext not installed")
+	}
+	t.Setenv("CAREER_PDF_ENABLED", "true")
+	content := "BT /F1 12 Tf 10 100 Td (Go backend engineer) Tj ET"
+	objects := []string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+		fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(content), content),
+	}
+	var pdf bytes.Buffer
+	pdf.WriteString("%PDF-1.4\n")
+	offsets := []int{}
+	for i, object := range objects {
+		offsets = append(offsets, pdf.Len())
+		fmt.Fprintf(&pdf, "%d 0 obj\n%s\nendobj\n", i+1, object)
+	}
+	xref := pdf.Len()
+	fmt.Fprintf(&pdf, "xref\n0 %d\n0000000000 65535 f \n", len(objects)+1)
+	for _, offset := range offsets {
+		fmt.Fprintf(&pdf, "%010d 00000 n \n", offset)
+	}
+	fmt.Fprintf(&pdf, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(objects)+1, xref)
+	value, err := ParsePDF(t.Context(), pdf.Bytes())
+	if err != nil || value != "Go backend engineer" {
+		t.Fatalf("PDF extraction: %q %v", value, err)
+	}
+}
+
 func TestCareerPostgres(t *testing.T) {
 	dsn := os.Getenv("TEST_DATABASE_URL")
 	if dsn == "" {
@@ -170,6 +204,11 @@ func TestCareerPostgres(t *testing.T) {
 	}
 	if err = s.Queue(ctx, DefaultFilters()); err != nil {
 		t.Fatal(err)
+	}
+	select {
+	case <-s.wake:
+	default:
+		t.Fatal("queue did not wake discovery worker")
 	}
 	if err = s.Queue(ctx, DefaultFilters()); !errors.Is(err, ErrConflict) {
 		t.Fatalf("expected conflict: %v", err)

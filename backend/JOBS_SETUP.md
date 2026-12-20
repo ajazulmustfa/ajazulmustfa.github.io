@@ -110,8 +110,9 @@ modify or delete existing saved jobs. New career routes require the same admin J
    and OpenAI (openai); reverify before adding. No 200-company seed is invented.
 3. Choose years, date window, workplace and location. Queue discovery now or
    explicitly enable a schedule (minimum six-hour interval). The worker runs
-   inside the Go process and continues independently of the browser. It is idle
-   by default; set CAREER_WORKER_ENABLED=false to disable manual/scheduled runs.
+   inside the Go process and continues independently of the browser. It does not search until queued or enabled. Manual requests wake it immediately;
+   otherwise it checks every ten minutes to reduce idle database activity. Scheduled
+   starts may be up to ten minutes late. Set CAREER_WORKER_ENABLED=false to disable manual/scheduled runs.
    Only one queued/running scan is allowed and four bounded HTTP workers operate
    within a six-minute overall deadline. A crashed run becomes failed after ten
    minutes; the next schedule or manual run can retry. The source cap is 250,

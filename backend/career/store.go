@@ -16,11 +16,19 @@ type Service struct {
 	pool     *pgxpool.Pool
 	ai       AIConfig
 	chatGate chan struct{}
+	wake     chan struct{}
 }
 
 func New(pool *pgxpool.Pool) *Service {
-	return &Service{pool: pool, ai: AIConfigFromEnv(), chatGate: make(chan struct{}, 1)}
+	return &Service{pool: pool, ai: AIConfigFromEnv(), chatGate: make(chan struct{}, 1), wake: make(chan struct{}, 1)}
 }
+func (s *Service) wakeWorker() {
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
+}
+
 func (s *Service) Available() bool    { return s.pool != nil }
 func (s *Service) AIAvailable() bool  { return s.Available() && s.ai.Valid() }
 func (s *Service) PDFAvailable() bool { return pdfAvailable() }
@@ -100,6 +108,9 @@ func (s *Service) SaveSettings(ctx context.Context, v Settings) error {
 	}
 	_, err = s.pool.Exec(ctx, `UPDATE career_settings SET enabled=$1,interval_hours=$2,filters=$3::jsonb,
 	next_run_at=now()+make_interval(hours=>$2) WHERE id=1`, v.Enabled, v.IntervalHours, string(raw))
+	if err == nil {
+		s.wakeWorker()
+	}
 	return err
 }
 
@@ -122,6 +133,9 @@ func (s *Service) Queue(ctx context.Context, f Filters) error {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		return ErrConflict
+	}
+	if err == nil {
+		s.wakeWorker()
 	}
 	return err
 }

@@ -32,11 +32,12 @@ func Run() {
 
 	workerCtx, stopWorker := context.WithCancel(context.Background())
 	defer stopWorker()
-	go career.New(pool).RunWorker(workerCtx)
+	careerService := career.New(pool)
+	go careerService.RunWorker(workerCtx)
 
 	server := &http.Server{
 		Addr:              ":" + port,
-		Handler:           newRouter(services.SendContact, pool),
+		Handler:           newRouterWithCareer(services.SendContact, pool, careerService),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      40 * time.Second,
