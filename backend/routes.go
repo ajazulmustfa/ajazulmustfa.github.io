@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"portfolio/handlers"
 	"portfolio/middleware"
@@ -13,6 +14,10 @@ import (
 )
 
 func NewRouter(send handlers.SendContactFunc) http.Handler {
+	return newRouter(send, nil)
+}
+
+func newRouter(send handlers.SendContactFunc, pool *pgxpool.Pool) http.Handler {
 	router := gin.New()
 	router.Use(gin.Recovery())
 	router.Use(middleware.CORS(os.Getenv("CONTACT_ALLOWED_ORIGIN")))
@@ -25,7 +30,7 @@ func NewRouter(send handlers.SendContactFunc) http.Handler {
 	api := router.Group("/api/v1")
 	registerPublicRoutes(api, send)
 	registerAuthRoutes(api, auth)
-	registerAdminRoutes(api, auth)
+	registerAdminRoutes(api, auth, pool)
 
 	router.NoRoute(routeNotFound)
 	router.NoMethod(methodNotAllowed)
@@ -60,13 +65,13 @@ func registerAuthRoutes(api *gin.RouterGroup, auth *AuthService) {
 	routes.POST("/logout", auth.Authenticate, auth.LogoutHandler)
 }
 
-func registerAdminRoutes(api *gin.RouterGroup, auth *AuthService) {
+func registerAdminRoutes(api *gin.RouterGroup, auth *AuthService, pool *pgxpool.Pool) {
 	admin := api.Group("/admin")
 	admin.Use(auth.Authenticate, auth.Authorize)
 	admin.GET("/overview", handlers.AdminOverview)
 	admin.GET("/agent", handlers.AgentDashboard)
 
-	jobs := handlers.NewJobHandler()
+	jobs := handlers.NewJobHandler(pool)
 	admin.GET("/jobs", middleware.RateLimit(6), jobs.Search)
 	admin.GET("/jobs/saved", jobs.ListSaved)
 	admin.POST("/jobs/saved", jobs.Save)

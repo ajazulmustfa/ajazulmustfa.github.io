@@ -81,7 +81,7 @@ func TestAgentDashboard(t *testing.T) {
 func TestJobRoutesRequireAdmin(t *testing.T) {
 	key := configureAuth(t)
 	t.Setenv("JOB_BOARDS", "")
-	t.Setenv("JOB_SAVED_FILE", "")
+	t.Setenv("DATABASE_URL", "")
 	router := NewRouter(fakeSender)
 	now := time.Now()
 	viewer := signedToken(t, key, models.Claims{
@@ -106,6 +106,9 @@ func TestJobRoutesRequireAdmin(t *testing.T) {
 	token := login(t, router)
 	if result := authRequest(router, http.MethodGet, "/api/v1/admin/jobs", token, ""); result.Code != http.StatusServiceUnavailable {
 		t.Fatalf("unconfigured jobs HTTP %d", result.Code)
+	}
+	if result := authRequest(router, http.MethodGet, "/api/v1/admin/jobs/saved", token, ""); result.Code != http.StatusServiceUnavailable {
+		t.Fatalf("unconfigured saved jobs HTTP %d", result.Code)
 	}
 	if result := authRequest(router, http.MethodGet, "/api/v1/admin/jobs?workplace=invalid", token, ""); result.Code != http.StatusBadRequest {
 		t.Fatalf("invalid filter HTTP %d", result.Code)
