@@ -24,18 +24,7 @@ func (m *corsMiddleware) handle(c *gin.Context) {
 	c.Writer.Header().Add("Vary", "Origin")
 
 	if origin != "" {
-		allowed := false
-		originURL, err := url.Parse(origin)
-		if err == nil && (originURL.Scheme == "http" || originURL.Scheme == "https") && originURL.Host == c.Request.Host {
-			allowed = true
-		}
-		for _, value := range strings.Split(m.allowedOrigins, ",") {
-			if origin == strings.TrimSpace(value) {
-				allowed = true
-				break
-			}
-		}
-		if !allowed {
+		if !m.isAllowedOrigin(origin, c.Request.Host) {
 			utils.Error(c, http.StatusForbidden, "Origin not allowed")
 			return
 		}
@@ -49,4 +38,17 @@ func (m *corsMiddleware) handle(c *gin.Context) {
 		return
 	}
 	c.Next()
+}
+
+func (m *corsMiddleware) isAllowedOrigin(origin, host string) bool {
+	originURL, err := url.Parse(origin)
+	if err == nil && (originURL.Scheme == "http" || originURL.Scheme == "https") && originURL.Host == host {
+		return true
+	}
+	for _, value := range strings.Split(m.allowedOrigins, ",") {
+		if origin == strings.TrimSpace(value) {
+			return true
+		}
+	}
+	return false
 }

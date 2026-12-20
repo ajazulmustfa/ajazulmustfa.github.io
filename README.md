@@ -8,12 +8,13 @@ Personal developer portfolio using a Go (Gin) REST API and plain HTML, CSS and J
 backend/
   main.go          Entry point
   application.go   HTTP server
-  routes.go        API routes and local frontend serving
+  routes.go        Public, authentication and admin route groups
+  auth.go          Login, JWT verification, admin authorization and logout
   handlers/        HTTP request and response handling
   services/        Project filtering, contact validation and email delivery
   repository/      Portfolio content (no database needed)
   models/          Request and response structs
-  middleware/      JWT authentication, role authorization, CORS and rate limits
+  middleware/      CORS and rate limits
   utils/           JSON responses
   export.go        Read-only API snapshots for GitHub Pages
 frontend/
@@ -88,7 +89,7 @@ Backend hosting and email credentials are not provisioned by the frontend deploy
 
 ## ID7M AI Agent — Phase 1
 
-The portfolio footer links to `/agent/`. The public homepage remains the portfolio.
+The portfolio navigation and footer link to `/agent/`. The public homepage remains the portfolio.
 The static agent page contains only a login form and empty dashboard shell. The
 dashboard is shown after successful login, identity verification and a successful
 admin-only API response. The Go server decides which modules are available.

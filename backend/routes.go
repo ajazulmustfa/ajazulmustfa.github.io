@@ -23,32 +23,9 @@ func NewRouter(send handlers.SendContactFunc) http.Handler {
 	auth, _ := AuthFromEnv()
 
 	api := router.Group("/api/v1")
-	{
-		api.GET("/health", handlers.Health)
-		api.GET("/profile", handlers.GetProfile)
-		api.GET("/social-links", handlers.GetSocialLinks)
-		api.GET("/skills", handlers.GetSkills)
-		api.GET("/projects", handlers.GetProjects)
-		api.GET("/projects/:id", handlers.GetProject)
-		api.GET("/experience", handlers.GetExperience)
-		api.GET("/expertise", handlers.GetExpertise)
-		api.GET("/contact-types", handlers.GetContactTypes)
-		api.POST("/contact", middleware.RateLimit(5), handlers.Contact(send))
-	}
-
-	authRoutes := api.Group("/auth")
-	{
-		authRoutes.POST("/login", middleware.RateLimit(8), auth.LoginHandler)
-		authRoutes.GET("/me", auth.Authenticate, auth.Me)
-		authRoutes.POST("/logout", auth.Authenticate, auth.LogoutHandler)
-	}
-
-	admin := api.Group("/admin")
-	admin.Use(auth.Authenticate, auth.Authorize)
-	{
-		admin.GET("/overview", handlers.AdminOverview)
-		admin.GET("/agent", handlers.AgentDashboard)
-	}
+	registerPublicRoutes(api, send)
+	registerAuthRoutes(api, auth)
+	registerAdminRoutes(api, auth)
 
 	router.NoRoute(routeNotFound)
 	router.NoMethod(methodNotAllowed)
@@ -61,6 +38,33 @@ func NewRouter(send handlers.SendContactFunc) http.Handler {
 	files := http.FileServer(http.Dir(frontendDir))
 
 	return &siteHandler{api: router, files: files}
+}
+
+func registerPublicRoutes(api *gin.RouterGroup, send handlers.SendContactFunc) {
+	api.GET("/health", handlers.Health)
+	api.GET("/profile", handlers.GetProfile)
+	api.GET("/social-links", handlers.GetSocialLinks)
+	api.GET("/skills", handlers.GetSkills)
+	api.GET("/projects", handlers.GetProjects)
+	api.GET("/projects/:id", handlers.GetProject)
+	api.GET("/experience", handlers.GetExperience)
+	api.GET("/expertise", handlers.GetExpertise)
+	api.GET("/contact-types", handlers.GetContactTypes)
+	api.POST("/contact", middleware.RateLimit(5), handlers.Contact(send))
+}
+
+func registerAuthRoutes(api *gin.RouterGroup, auth *AuthService) {
+	routes := api.Group("/auth")
+	routes.POST("/login", middleware.RateLimit(8), auth.LoginHandler)
+	routes.GET("/me", auth.Authenticate, auth.Me)
+	routes.POST("/logout", auth.Authenticate, auth.LogoutHandler)
+}
+
+func registerAdminRoutes(api *gin.RouterGroup, auth *AuthService) {
+	admin := api.Group("/admin")
+	admin.Use(auth.Authenticate, auth.Authorize)
+	admin.GET("/overview", handlers.AdminOverview)
+	admin.GET("/agent", handlers.AgentDashboard)
 }
 
 func routeNotFound(c *gin.Context) {

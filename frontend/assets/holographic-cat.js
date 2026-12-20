@@ -55,7 +55,7 @@ async function startCat() {
   position.add(body);
   scene.add(position);
 
-  cat.traverse(object => {
+  function lightMesh(object) {
     if (!object.isMesh) return;
     for (const material of [].concat(object.material)) {
       if (material.emissive) {
@@ -63,13 +63,14 @@ async function startCat() {
         material.emissiveIntensity = .25;
       }
     }
-  });
+  }
+  cat.traverse(lightMesh);
 
   const mixer = new THREE.AnimationMixer(cat);
   let currentAction;
   function play(name) {
-    const clip = model.animations.find(item => item.name.toLowerCase().includes(name))
-      || model.animations.find(item => /idle/i.test(item.name))
+    const clip = findAnimation(model.animations, name)
+      || findAnimation(model.animations, "idle")
       || model.animations[0];
     if (!clip) return;
 
@@ -96,14 +97,15 @@ async function startCat() {
   addEventListener("pointermove", follow, { passive: true });
   if (mobile) addEventListener("pointerdown", follow, { passive: true });
 
-  addEventListener("click", event => {
+  function reactToClick(event) {
     if (Math.hypot(event.clientX - innerWidth / 2 - x, innerHeight / 2 - event.clientY - y) < 130) {
       reactionUntil = performance.now() + 1800;
     }
-  });
+  }
+  addEventListener("click", reactToClick);
 
   let previousFrame = performance.now();
-  renderer.setAnimationLoop(() => {
+  function animateFrame() {
     const now = performance.now();
     if (document.hidden) {
       previousFrame = now;
@@ -135,7 +137,18 @@ async function startCat() {
     position.position.set(x, y, 0);
     mixer.update(delta);
     renderer.render(scene, camera);
-  });
+  }
+  renderer.setAnimationLoop(animateFrame);
 }
 
-startCat().catch(error => console.warn("3D companion unavailable:", error.message));
+function findAnimation(animations, name) {
+  for (const clip of animations) {
+    if (clip.name.toLowerCase().includes(name)) return clip;
+  }
+}
+
+function reportCatError(error) {
+  console.warn("3D companion unavailable:", error.message);
+}
+
+startCat().catch(reportCatError);

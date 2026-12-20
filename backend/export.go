@@ -31,19 +31,23 @@ func ExportPages(dir string) error {
 	}
 
 	for filename, endpoint := range endpoints {
-		response := httptest.NewRecorder()
-		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, endpoint, nil))
-		if response.Code != http.StatusOK {
-			return fmt.Errorf("export %s: HTTP %d", endpoint, response.Code)
-		}
-
-		path := filepath.Join(dir, filename)
-		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-			return err
-		}
-		if err := os.WriteFile(path, response.Body.Bytes(), 0644); err != nil {
+		if err := exportEndpoint(router, dir, filename, endpoint); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func exportEndpoint(router http.Handler, dir, filename, endpoint string) error {
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, endpoint, nil))
+	if response.Code != http.StatusOK {
+		return fmt.Errorf("export %s: HTTP %d", endpoint, response.Code)
+	}
+
+	path := filepath.Join(dir, filename)
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, response.Body.Bytes(), 0644)
 }

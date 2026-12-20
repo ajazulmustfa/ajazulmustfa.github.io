@@ -38,20 +38,22 @@ export function animateRole(element, roles) {
 export function revealOnScroll(elements) {
   if (reducedMotion.matches || !("IntersectionObserver" in window)) return;
 
-  const observer = new IntersectionObserver(entries => {
-    for (const entry of entries) {
-      if (!entry.isIntersecting) continue;
-      observer.unobserve(entry.target);
-      if (!reducedMotion.matches && entry.target.animate) {
-        entry.target.animate(
-          [{ opacity: 0, transform: "translateY(24px)" }, { opacity: 1, transform: "translateY(0)" }],
-          { duration: 550, easing: "ease-out" },
-        );
-      }
-    }
-  }, { threshold: 0.08 });
+  const observer = new IntersectionObserver(revealEntries, { threshold: 0.08 });
 
   for (const element of elements) {
     if (element.getBoundingClientRect().top >= window.innerHeight) observer.observe(element);
+  }
+}
+
+function revealEntries(entries, observer) {
+  for (const entry of entries) {
+    if (!entry.isIntersecting) continue;
+    observer.unobserve(entry.target);
+    if (!reducedMotion.matches && entry.target.animate) {
+      entry.target.animate(
+        [{ opacity: 0, transform: "translateY(24px)" }, { opacity: 1, transform: "translateY(0)" }],
+        { duration: 550, easing: "ease-out" },
+      );
+    }
   }
 }

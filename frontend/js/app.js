@@ -1,8 +1,13 @@
 import { get, getProjects, getProject, sendContact, hasLiveAPI } from "./api.js";
 import { animateRole, revealOnScroll } from "./animations.js";
 
-const byId = id => document.getElementById(id);
-const text = (id, value) => { byId(id).textContent = value; };
+function byId(id) {
+  return document.getElementById(id);
+}
+
+function setText(id, value) {
+  byId(id).textContent = value;
+}
 
 function template(id) {
   return byId(id).content.firstElementChild.cloneNode(true);
@@ -25,15 +30,15 @@ function setStatus(id, message, error = false) {
 }
 
 function renderProfile(profile) {
-  document.querySelectorAll("[data-name]").forEach(element => {
+  for (const element of document.querySelectorAll("[data-name]")) {
     element.textContent = profile.name;
-  });
-  text("first-name", profile.firstName);
-  text("last-name", profile.lastName);
-  text("availability", profile.availability);
-  text("location", profile.location);
-  text("role-label", profile.role);
-  text("profile-description", profile.description);
+  }
+  setText("first-name", profile.firstName);
+  setText("last-name", profile.lastName);
+  setText("availability", profile.availability);
+  setText("location", profile.location);
+  setText("role-label", profile.role);
+  setText("profile-description", profile.description);
   animateRole(byId("role-text"), profile.roles);
 
   const metrics = byId("metrics");
@@ -51,22 +56,28 @@ function renderProfile(profile) {
   resume.href = "./" + profile.resume;
   resume.hidden = false;
 
-  byId("copy-email").addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(profile.email);
-      text("copy-email", "Copied email");
-      setTimeout(() => text("copy-email", "Copy email address"), 2000);
-    } catch {
-      setStatus("contact-status", "Please copy the email address directly.", true);
-    }
-  });
+  byId("copy-email").addEventListener("click", copyEmail.bind(null, profile.email));
+}
+
+async function copyEmail(email) {
+  try {
+    await navigator.clipboard.writeText(email);
+    setText("copy-email", "Copied email");
+    setTimeout(resetCopyLabel, 2000);
+  } catch {
+    setStatus("contact-status", "Please copy the email address directly.", true);
+  }
+}
+
+function resetCopyLabel() {
+  setText("copy-email", "Copy email address");
 }
 
 function renderExperience(experience) {
   fillList(byId("about-text"), experience.about, "p");
-  text("experience-period", experience.period);
-  text("experience-role", experience.role);
-  text("company", experience.company);
+  setText("experience-period", experience.period);
+  setText("experience-role", experience.role);
+  setText("company", experience.company);
   fillList(byId("responsibilities"), experience.responsibilities, "li");
 }
 
@@ -90,12 +101,14 @@ function renderExpertise(expertise) {
     card.querySelector(".service-icon").textContent = icons[service.icon] || "•";
     card.querySelector("h3").textContent = service.title;
     card.querySelector("p").textContent = service.description;
-    card.querySelector("button").addEventListener("click", () => {
-      byId("contact-type").value = service.title;
-      byId("contact").scrollIntoView();
-    });
+    card.querySelector("button").addEventListener("click", discussExpertise.bind(null, service.title));
     grid.append(card);
   }
+}
+
+function discussExpertise(title) {
+  byId("contact-type").value = title;
+  byId("contact").scrollIntoView();
 }
 
 function renderSocialLinks(links) {
@@ -122,7 +135,7 @@ function renderProjects(projects) {
     fillList(card.querySelector(".tags"), project.tags, "span");
 
     const button = card.querySelector("button");
-    button.addEventListener("click", () => showProject(project.id, button));
+    button.addEventListener("click", showProject.bind(null, project.id, button));
     grid.append(card);
   }
   revealOnScroll(grid.children);
@@ -137,14 +150,14 @@ function renderFilters(categories) {
     button.dataset.category = category.id;
     button.setAttribute("aria-pressed", String(category.id === "all"));
     button.classList.toggle("active", category.id === "all");
-    button.addEventListener("click", () => filterProjects(category.id));
+    button.addEventListener("click", filterProjects.bind(null, category.id));
     filters.append(button);
   }
 }
 
 async function filterProjects(category) {
   const buttons = byId("project-filters").querySelectorAll("button");
-  buttons.forEach(button => { button.disabled = true; });
+  setFilterButtonsDisabled(buttons, true);
 
   setStatus("project-status", "Loading projects…");
   try {
@@ -152,16 +165,22 @@ async function filterProjects(category) {
     const result = await getProjects(category);
     renderProjects(result.items);
 
-    buttons.forEach(button => {
+    for (const button of buttons) {
       const active = button.dataset.category === category;
       button.classList.toggle("active", active);
       button.setAttribute("aria-pressed", String(active));
-    });
+    }
     setStatus("project-status", result.items.length ? "" : "No projects in this category.");
   } catch (error) {
     setStatus("project-status", error.message, true);
   } finally {
-    buttons.forEach(button => { button.disabled = false; });
+    setFilterButtonsDisabled(buttons, false);
+  }
+}
+
+function setFilterButtonsDisabled(buttons, disabled) {
+  for (const button of buttons) {
+    button.disabled = disabled;
   }
 }
 
@@ -170,12 +189,12 @@ async function showProject(id, button) {
   try {
     const project = await getProject(id);
     byId("case-image").src = "./" + project.image;
-    text("case-category", project.type);
-    text("case-metric", project.metric);
-    text("case-metric-label", project.metricLabel);
-    text("case-study-title", project.title);
-    text("case-description", project.description);
-    text("case-note", project.note);
+    setText("case-category", project.type);
+    setText("case-metric", project.metric);
+    setText("case-metric-label", project.metricLabel);
+    setText("case-study-title", project.title);
+    setText("case-description", project.description);
+    setText("case-note", project.note);
     fillList(byId("case-details"), project.details, "li");
     fillList(byId("case-tags"), project.tags, "span");
     byId("project-dialog").showModal();
@@ -195,49 +214,72 @@ function setupContact(types) {
 
   const submit = byId("send-message");
   submit.disabled = !hasLiveAPI;
-  text("contact-note", hasLiveAPI
+  setText("contact-note", hasLiveAPI
     ? "Send your inquiry directly from this website."
     : "The contact API is not connected yet. Please email me directly.");
 
-  form.addEventListener("submit", async event => {
-    event.preventDefault();
-    if (submit.disabled) return;
+  form.addEventListener("submit", submitContact);
+}
 
-    submit.disabled = true;
-    setStatus("contact-status", "Sending message…");
-    try {
-      const data = Object.fromEntries(new FormData(form));
-      const result = await sendContact(data);
-      if (result.status !== "sent") throw new Error("Message delivery was not confirmed.");
-      setStatus("contact-status", "Message sent successfully. Thank you!");
-      form.reset();
-    } catch (error) {
-      setStatus("contact-status", error.message, true);
-    } finally {
-      submit.disabled = false;
-    }
-  });
+async function submitContact(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const submit = byId("send-message");
+  if (submit.disabled) return;
+
+  submit.disabled = true;
+  setStatus("contact-status", "Sending message…");
+  try {
+    const data = Object.fromEntries(new FormData(form));
+    const result = await sendContact(data);
+    if (result.status !== "sent") throw new Error("Message delivery was not confirmed.");
+    setStatus("contact-status", "Message sent successfully. Thank you!");
+    form.reset();
+  } catch (error) {
+    setStatus("contact-status", error.message, true);
+  } finally {
+    submit.disabled = false;
+  }
+}
+
+function setMenuOpen(open) {
+  const nav = byId("navigation");
+  const toggle = byId("menu-toggle");
+  nav.classList.toggle("open", open);
+  toggle.setAttribute("aria-expanded", String(open));
+  toggle.textContent = open ? "×" : "☰";
+}
+
+function toggleMenu() {
+  setMenuOpen(!byId("navigation").classList.contains("open"));
+}
+
+function closeMenu() {
+  setMenuOpen(false);
+}
+
+function closeProjectDialog() {
+  byId("project-dialog").close();
+}
+
+function closeDialogOnBackdrop(event) {
+  if (event.target === event.currentTarget) closeProjectDialog();
+}
+
+function unlockPageScroll() {
+  document.body.classList.remove("dialog-open");
 }
 
 function setupNavigation() {
-  const toggle = byId("menu-toggle");
-  const nav = byId("navigation");
-
-  function setOpen(open) {
-    nav.classList.toggle("open", open);
-    toggle.setAttribute("aria-expanded", String(open));
-    toggle.textContent = open ? "×" : "☰";
+  byId("menu-toggle").addEventListener("click", toggleMenu);
+  for (const link of byId("navigation").querySelectorAll("a")) {
+    link.addEventListener("click", closeMenu);
   }
 
-  toggle.addEventListener("click", () => setOpen(!nav.classList.contains("open")));
-  nav.querySelectorAll("a").forEach(link => link.addEventListener("click", () => setOpen(false)));
-
   const dialog = byId("project-dialog");
-  byId("close-dialog").addEventListener("click", () => dialog.close());
-  dialog.addEventListener("click", event => {
-    if (event.target === dialog) dialog.close();
-  });
-  dialog.addEventListener("close", () => document.body.classList.remove("dialog-open"));
+  byId("close-dialog").addEventListener("click", closeProjectDialog);
+  dialog.addEventListener("click", closeDialogOnBackdrop);
+  dialog.addEventListener("close", unlockPageScroll);
 }
 
 async function loadPortfolio() {
@@ -268,6 +310,6 @@ async function loadPortfolio() {
   }
 }
 
-text("year", new Date().getFullYear());
+setText("year", new Date().getFullYear());
 setupNavigation();
 loadPortfolio();
