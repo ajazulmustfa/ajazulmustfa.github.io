@@ -144,3 +144,24 @@ svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width:
   .modules, #sidebar-nav { grid-template-columns: 1fr; }
   .panel-header { flex-wrap: wrap; }
 }
+
+.career-form { display: grid; gap: 12px; margin-top: 15px; }
+.career-spaced, .search-panel { margin-top: 20px; }
+.check-label { display: flex; align-items: flex-start; gap: 9px; line-height: 1.5; }
+.check-label input { width: auto; flex-shrink: 0; margin: 3px 0 0; accent-color: var(--accent); }
+.chat-history { flex: 1; min-height: 230px; max-height: 460px; overflow: auto; display: flex; flex-direction: column; gap: 14px; padding: 16px 0; }
+.chat-message { padding: 14px; border-radius: 12px; background: #211a31; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.6; }
+.chat-message[data-role="user"] { align-self: flex-end; max-width: 90%; background: #36234f; }
+.chat-message strong { display: block; color: var(--accent); font-size: 12px; margin-bottom: 4px; }
+.chat-composer { margin-top: auto; }
+.chat-composer .check-label { margin-top: 10px; }
+#clear-chat { margin-top: 8px; }
+.source-list { display: grid; gap: 10px; margin-top: 15px; }
+.source-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px; background: #211a31; border-radius: 10px; overflow-wrap: anywhere; }
+.source-row button { flex-shrink: 0; }
+.persistent-activity { margin: 12px 0; border-top: 1px solid var(--border); padding-top: 14px; }
+.persistent-activity h3 { font-size: 14px; margin-bottom: 8px; }
+.persistent-activity p { font-size: 12px; margin: 4px 0; }
+#discovery-status, #application-status, #source-status, #schedule-status { margin: 12px 0; }
+#advanced-jobs .job-list, #application-list { margin-top: 15px; }
+.application-fields { display: grid; gap: 8px; margin-top: 12px; }

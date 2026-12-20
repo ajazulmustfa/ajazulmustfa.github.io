@@ -16,21 +16,21 @@ function validBase(base) {
 
 export const agentAPIAvailable = validBase(configuredBase);
 
-async function request(path, method, token, body) {
+async function request(path, method, token, body, raw = false) {
   if (!agentAPIAvailable) {
     throw new Error("A secure live API is required.");
   }
   const headers = { Accept: "application/json" };
   if (token) headers.Authorization = "Bearer " + token;
-  if (body) headers["Content-Type"] = "application/json";
+  if (body) headers["Content-Type"] = raw ? "application/pdf" : "application/json";
   const response = await fetch(configuredBase + path, {
     method,
     headers,
-    body: body ? JSON.stringify(body) : undefined,
+    body: body ? (raw ? body : JSON.stringify(body)) : undefined,
     cache: "no-store",
     credentials: "omit",
     redirect: "error",
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(path === "/admin/career/messages" && method === "POST" ? 35000 : 15000),
   });
   if (!response.ok) {
     const messages = {
@@ -44,6 +44,10 @@ async function request(path, method, token, body) {
       if (response.status === 503) throw new Error("This job feature is not configured on the backend.");
       if (response.status === 400) throw new Error("Invalid job or filters.");
       if (response.status === 409) throw new Error("Saved jobs limit reached.");
+    }
+    if (path.startsWith("/admin/career")) {
+      const careerErrors = {400:"Invalid request, unavailable board, or unsupported PDF.",409:"Operation already active, duplicated or limit reached.",502:"AI provider unavailable. Check configuration and quota.",503:"Career feature is not configured."};
+      throw new Error(careerErrors[response.status] || messages[response.status] || "Career request failed.");
     }
     throw new Error(messages[response.status] || "Request failed. Please try again.");
   }
@@ -81,4 +85,14 @@ export function saveJob(token, job) {
 
 export function removeSavedJob(token, applyUrl) {
   return request("/admin/jobs/saved/remove", "POST", token, { applyUrl });
+}
+
+export function careerGet(token,path) {
+  return request("/admin/career/" + path,"GET",token);
+}
+export function careerPost(token,path,body) {
+  return request("/admin/career/" + path,"POST",token,body);
+}
+export function careerPDF(token,file) {
+  return request("/admin/career/resume/pdf","POST",token,file,true);
 }

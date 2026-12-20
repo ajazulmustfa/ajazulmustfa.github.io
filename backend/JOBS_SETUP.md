@@ -91,3 +91,78 @@ JWT, search, and frontend tests. Never use production credentials in CI.
 
 No applications are sent automatically. Opening an application link requires a
 manual user action; the only write endpoints manage private bookmarks.
+
+## ID7M V1 career workspace
+
+The original Ashby manual search and saved jobs still work with `JOB_BOARDS`.
+The new Sources & schedule view is a separate PostgreSQL-backed workflow.
+Migration 002 is applied on startup using the existing database role; it does not
+modify or delete existing saved jobs. New career routes require the same admin JWT.
+
+1. Merge/deploy only after review. Build the Go binary as before; restart the
+   existing service. On a small EC2 instance use the documented low-memory build.
+2. Open Sources & schedule. For each employer, confirm its official career page
+   links to that board, select its provider and enter its slug. The server makes a
+   bounded GET to the provider API and stores the source only when its response
+   is valid. A successful API response is not proof of the employer's ownership.
+   Existing manually verified Ashby candidates include Linear (linear), Ramp
+   (ramp), Deel (deel), Render (render), Railway (railway), Supabase (supabase)
+   and OpenAI (openai); reverify before adding. No 200-company seed is invented.
+3. Choose years, date window, workplace and location. Queue discovery now or
+   explicitly enable a schedule (minimum six-hour interval). The worker runs
+   inside the Go process and continues independently of the browser. It is idle
+   by default; set CAREER_WORKER_ENABLED=false to disable manual/scheduled runs.
+   Only one queued/running scan is allowed and four bounded HTTP workers operate
+   within a six-minute overall deadline. A crashed run becomes failed after ten
+   minutes; the next schedule or manual run can retry. The source cap is 250,
+   not a claim that 250 companies are configured or have jobs. Up to 200 matches
+   are stored per run; the UI shows exact checked-board counts and partial failures.
+4. Latest completed/partial results act as the shortlist. Queue a discovered job
+   for review, approve it locally, open its official link yourself and only then
+   mark Applied. No provider application endpoint is called. Existing saved jobs
+   remain separate. Application records retain their linked opportunities.
+5. Resume: paste text and save, or explicitly enable PDF extraction by installing
+   the distribution's maintained Poppler/pdftotext package and setting
+   CAREER_PDF_ENABLED=true. Only PDFs up to 2 MB and the first ten pages are
+   parsed with a five-second timeout. Text-only PDFs are supported; no OCR.
+   Extracted text is returned for review, never automatically saved. Only text
+   is stored, not the uploaded PDF. Empty text removes the current stored resume.
+6. To use AI chat, privately set CAREER_AI_PROVIDER=groq or gemini,
+   CAREER_AI_MODEL to a model that supports tool calling, and CAREER_AI_KEY to
+   your own provider key. Verify your provider plan/quota before using it; no
+   service is activated by this project, and free tiers are not guaranteed.
+   Do not paste these values in GitHub, logs or frontend code. Without config,
+   chat is unavailable and search/shortlist/tracker still work.
+   The most recent conversation is stored in PostgreSQL (up to 200 messages,
+   40 displayed, 12 context messages sent per turn). Each message sends recent
+   history to the configured provider; the resume checkbox additionally lets
+   the provider request up to 12 KB of stored resume text for that turn.
+   Earlier chat messages may contain previously shared resume details; clear
+   the conversation if you do not want earlier history included. Provider
+   retention policies apply. Read-only tools list discovered jobs, read one job,
+   and optionally read the resume. No tools can submit applications, execute
+   commands, access arbitrary URLs or change stored preferences. Provider
+   output is unverified text; review every draft and factual claim.
+   Ask for evidence-based resume matching, truthful tailoring or recruiter
+   message drafts, e.g. “Review opportunity ID 12 against my resume and draft
+   a recruiter note.” No fabricated scores or made-up experience.
+
+Official read-only API references:
+- https://developers.ashbyhq.com/docs/public-job-posting-api
+- https://developers.greenhouse.io/job-board.html
+- https://github.com/lever/postings-api
+- https://console.groq.com/docs/tool-use/overview
+- https://ai.google.dev/gemini-api/docs/openai
+
+Date and matching limitations: Ashby publication may be a republication.
+Greenhouse update dates are not posting dates and are included only with the
+explicit unknown/update-date option; Lever may omit creation date. Unknown
+workplace does not match a specific workplace. Links must be returned official
+ATS-hosted URLs belonging to the board; custom employer destinations are
+skipped rather than fabricated. Rules use stated experience text and Go terms;
+they are not definitive eligibility or visa-sponsorship checks. Exact canonical
+URLs and identical normalized company/title/location/description matches are
+deduplicated, not merely similarly named roles. Search history retains recent
+run metadata and tracked jobs; untracked opportunities older than 30 days are
+pruned on successful worker completion. No automatic application submission,
+outreach sending, or paid-service activation.

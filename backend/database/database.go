@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"errors"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -13,6 +14,9 @@ import (
 
 //go:embed migrations/001_saved_jobs.sql
 var savedJobsMigration string
+
+//go:embed migrations/002_career.sql
+var careerMigration string
 
 func poolConfig(databaseURL string) (*pgxpool.Config, error) {
 	u, err := url.Parse(databaseURL)
@@ -78,15 +82,24 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if _, err := tx.Exec(ctx, "CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())"); err != nil {
 		return err
 	}
-	var applied bool
-	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = $1)", 1).Scan(&applied); err != nil {
-		return err
-	}
-	if !applied {
-		if _, err := tx.Exec(ctx, savedJobsMigration); err != nil {
+	for index, migration := range []string{savedJobsMigration, careerMigration} {
+		version := index + 1
+		var applied bool
+		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = $1)", version).Scan(&applied); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, "INSERT INTO schema_migrations (version) VALUES ($1)", 1); err != nil {
+		if applied {
+			continue
+		}
+		for _, statement := range strings.Split(migration, ";") {
+			if strings.TrimSpace(statement) == "" {
+				continue
+			}
+			if _, err := tx.Exec(ctx, statement); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.Exec(ctx, "INSERT INTO schema_migrations (version) VALUES ($1)", version); err != nil {
 			return err
 		}
 	}

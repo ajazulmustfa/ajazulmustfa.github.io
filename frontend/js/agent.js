@@ -1,5 +1,6 @@
 import * as api from "./agent-api.js";
 import { openJobFinder, clearJobFinder } from "./jobs.js";
+import { openCareer, clearCareer } from "./career.js";
 
 const loginPanel = document.getElementById("login-panel");
 const dashboardPanel = document.getElementById("dashboard");
@@ -20,6 +21,8 @@ const sections = [
   { view: "agent-view", nav: "nav-agent", heading: "agent-heading" },
   { view: "opportunities-view", nav: "nav-opportunities", heading: "jobs-title" },
   { view: "saved-view", nav: "nav-saved", heading: "saved-title" },
+  { view: "sources-view", nav: "nav-sources", heading: "sources-title" },
+  { view: "resume-view", nav: "nav-resume", heading: "resume-title" },
   { view: "applications-view", nav: "nav-applications", heading: "applications-title" },
 ];
 
@@ -97,6 +100,9 @@ function showStatus(message) {
 function clearSession(message) {
   sessionVersion++;
   clearJobFinder();
+  clearCareer();
+  document.getElementById("nav-sources").hidden = true;
+  document.getElementById("nav-resume").hidden = true;
   accessToken = "";
   clearTimeout(expiryTimer);
   form.reset();
@@ -135,6 +141,11 @@ function renderDashboard(user, data) {
   setJobNavigation(data.phase >= 2);
   recordActivity("Signed in securely.");
   if (data.phase >= 2) openJobFinder(accessToken, recordActivity);
+  if (data.phase >= 3) {
+    document.getElementById("nav-sources").hidden = false;
+    document.getElementById("nav-resume").hidden = false;
+    openCareer(accessToken, navigateTo.bind(null,"agent-view"));
+  }
   document.getElementById("dashboard-title").focus();
   showStatus("");
 }

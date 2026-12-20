@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"portfolio/database"
+	"portfolio/career"
 	"portfolio/services"
 
 	"github.com/gin-gonic/gin"
@@ -29,12 +30,16 @@ func Run() {
 		defer pool.Close()
 	}
 
+	workerCtx, stopWorker := context.WithCancel(context.Background())
+	defer stopWorker()
+	go career.New(pool).RunWorker(workerCtx)
+
 	server := &http.Server{
 		Addr:              ":" + port,
 		Handler:           newRouter(services.SendContact, pool),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      20 * time.Second,
+		WriteTimeout:      40 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
 

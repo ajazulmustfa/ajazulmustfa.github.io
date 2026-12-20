@@ -10,6 +10,41 @@ const sample = {
   applyUrl: "https://jobs.ashbyhq.com/example/12345678-abcd-1234-9876-123456789abc/application",
 };
 let saved = [];
+let phase = 2;
+let resume = "";
+let messages = [];
+const advancedJob = { ...sample, id: 11, provider:"ashby", date:sample.publishedAt,dateKind:"published or republished" };
+const careerState = {sources:[],runs:[],jobs:[],applications:[],aiAvailable:true,pdfAvailable:false,workerEnabled:true,
+  settings:{enabled:false,intervalHours:24,filters:{location:"",workplace:"",minYears:2,maxYears:3,hours:72,includeUnknownDate:false}}};
+
+function mockCareer(route,path) {
+  const method = route.request().method();
+  const body = method === "POST" ? route.request().postDataJSON() : null;
+  if(path.endsWith("/state")) return careerState;
+  if(path.endsWith("/sources")) {
+    assert.equal(body.confirmed,true);
+    careerState.sources = [{...body,id:1,verifiedAt:sample.publishedAt}];
+  } else if(path.endsWith("/discovery")) {
+    assert.equal(body.hours,72);
+    careerState.runs = [{id:1,status:"complete",createdAt:sample.publishedAt,boards:1,successful:1,matches:1,warnings:[]}];
+    careerState.jobs = [advancedJob];
+  } else if(path.endsWith("/applications")) {
+    assert.equal(body.id,11);
+    careerState.applications = [{id:1,job:advancedJob,status:"review",notes:""}];
+  } else if(path.endsWith("/applications/update")) {
+    careerState.applications[0].status=body.status;
+  } else if(path.endsWith("/resume")) {
+    if(method==="POST") resume=body.content;
+    return {content:resume};
+  } else if(path.endsWith("/messages")) {
+    if(method==="POST") {
+      assert.equal(body.resumeConsent,true);
+      messages=[{role:"user",content:body.message},{role:"assistant",content:"Mock provider response for browser test."}];
+    }
+    return messages;
+  } else throw new Error("Unexpected V1 test route: "+path);
+  return {status:"success"};
+}
 
 async function mockAPI(route) {
   const path = new URL(route.request().url()).pathname;
@@ -20,12 +55,14 @@ async function mockAPI(route) {
   if (path.endsWith("/login")) json = { access_token: "test-token", expires_in: 900 };
   else if (path.endsWith("/me")) json = { email: "admin@example.test", role: "admin" };
   else if (path.endsWith("/agent")) {
-    json = { phase: 2, automation: "disabled", modules: [
+    json = { phase, automation: "disabled", modules: [
       { name: "Job finder", status: "available" },
       { name: "Resume matching", status: "planned" },
       { name: "Application tracker", status: "planned" },
       { name: "Application automation", status: "planned" },
     ] };
+  } else if (path.includes("/career/")) {
+    json = mockCareer(route,path);
   } else if (path.endsWith("/jobs")) {
     json = { jobs: [sample], warnings: [], boards: 1, successful: 1 };
   } else if (path.endsWith("/remove")) {
@@ -106,6 +143,48 @@ async function testDashboard(page) {
   assert.deepEqual(errors, []);
 }
 
+async function testCareerV1(page) {
+  phase = 3;
+  await page.route("**/api/v1/**",mockAPI);
+  await page.goto("http://127.0.0.1:8765/agent/");
+  await page.locator("#email").fill("admin@example.test");
+  await page.locator("#password").fill("test-only");
+  await page.locator("#login-button").click();
+  await page.getByText("Provider configured").waitFor();
+  await page.locator("#nav-sources").click();
+  await page.locator("#source-company").fill("Example");
+  await page.locator("#source-slug").fill("example");
+  await page.locator("#source-confirm").check();
+  await page.locator("#source-submit").click();
+  await page.locator("#source-list").getByText("Example",{exact:true}).waitFor();
+  await page.locator("#run-discovery").click();
+  await page.locator("#schedule-status").filter({hasText:"Discovery queued"}).waitFor();
+  await page.locator("#nav-opportunities").click();
+  await page.locator("#discovered-jobs").getByText(sample.title).waitFor();
+  await page.getByRole("button",{name:"Queue for review",exact:true}).click();
+  await page.locator("#advanced-action-status").filter({hasText:"Queued for manual review"}).waitFor();
+  await page.locator("#nav-applications").click();
+  await page.locator("#application-id-1").selectOption("approved");
+  await page.getByRole("button",{name:"Save status"}).click();
+  await page.locator("#application-status").filter({hasText:"Application status updated"}).waitFor();
+  await page.locator("#nav-resume").click();
+  await page.locator("#resume-text").fill("Golang backend developer");
+  await page.locator("#save-resume").click();
+  await page.locator("#resume-status").filter({hasText:"Resume text saved"}).waitFor();
+  await page.locator("#nav-agent").click();
+  await page.locator("#agent-prompt").fill("Review opportunity 11");
+  await page.locator("#resume-consent").check();
+  await page.locator("#chat-send").click();
+  await page.getByText("Mock provider response for browser test.").waitFor();
+  await page.screenshot({path:"agent-previews/v1-desktop.png",fullPage:true});
+  await page.setViewportSize({width:390,height:844});
+  assert.equal(await page.evaluate(noHorizontalOverflow),true);
+  await page.screenshot({path:"agent-previews/v1-mobile.png",fullPage:true});
+  await page.locator("#logout-button").click();
+  assert.equal(await page.locator("#chat-history article").count(),0);
+  assert.equal(await page.locator("#resume-text").inputValue(),"");
+}
+
 async function run() {
   const server = spawn("python3", ["-m", "http.server", "8765", "--bind", "127.0.0.1", "--directory", "frontend"], { stdio: "ignore" });
   let browser;
@@ -115,6 +194,8 @@ async function run() {
     browser = await chromium.launch();
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
     await testDashboard(page);
+    const v1 = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    await testCareerV1(v1);
     console.log("Browser smoke test passed: desktop/mobile, navigation, authenticated job actions and logout.");
   } finally {
     if (browser) await browser.close();

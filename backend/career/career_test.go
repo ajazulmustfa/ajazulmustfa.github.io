@@ -1,0 +1,116 @@
+package career
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"portfolio/database"
+)
+
+const ashbyLink="https://jobs.ashbyhq.com/example/12345678-abcd-1234-9876-123456789abc/application"
+const leverLink="https://jobs.lever.co/example/12345678-abcd-1234-9876-123456789abc/apply"
+
+type fixtureTransport struct { t *testing.T; body string; expectedHost string }
+func (f fixtureTransport) RoundTrip(req *http.Request)(*http.Response,error){
+	if req.URL.Host!=f.expectedHost{f.t.Fatal("unexpected request host")}
+	return &http.Response{StatusCode:200,Body:io.NopCloser(strings.NewReader(f.body)),Header:make(http.Header)},nil
+}
+
+func TestOfficialSourcesAndDates(t *testing.T){
+	now:=time.Now().UTC().Truncate(time.Second); f:=DefaultFilters()
+	src:=Source{Company:"Example",Provider:"ashby",Slug:"example"}
+	raw:=fmt.Sprintf(`{"jobs":[{"title":"Go Engineer","location":"India","workplaceType":"Remote","descriptionPlain":"Golang, 2-3 years of experience","publishedAt":%q,"isListed":true,"applyUrl":%q}]}`,now.Format(time.RFC3339),ashbyLink)
+	jobs,ok,warnings:=search(t.Context(),&http.Client{Transport:fixtureTransport{t,raw,"api.ashbyhq.com"}},[]Source{src},f,now)
+	if ok!=1||len(jobs)!=1||len(warnings)!=0{t.Fatalf("unexpected Ashby match: %d %d %v",ok,len(jobs),warnings)}
+	src.Provider="greenhouse"
+	raw=fmt.Sprintf(`{"jobs":[{"title":"Go Engineer","location":{"name":"India"},"content":"&lt;p&gt;Golang, 2-3 years of experience&lt;/p&gt;","updated_at":%q,"absolute_url":"https://job-boards.greenhouse.io/example/jobs/123"}]}`,now.Format(time.RFC3339))
+	data,err:=greenhouseJobs(src,[]byte(raw));if err!=nil||len(data)!=1{t.Fatal("Greenhouse parse")}
+	if _,ok:=filterJob(data[0],src,f,now);ok{t.Fatal("update timestamp passed strict date filter")}
+	f.IncludeUnknownDate=true
+	if _,ok:=filterJob(data[0],src,f,now);!ok{t.Fatal("explicit update date not accepted")}
+	src.Provider="lever"
+	raw=fmt.Sprintf(`[{"text":"Go Engineer","descriptionPlain":"Golang, 2-3 years of experience","categories":{"location":"India"},"workplaceType":"remote","applyUrl":%q}]`,leverLink)
+	data,err=leverJobs(src,[]byte(raw));if err!=nil||len(data)!=1{t.Fatal("Lever parse")}
+	if _,ok:=filterJob(data[0],src,f,now);!ok{t.Fatal("unknown date opt-in not respected")}
+	f.IncludeUnknownDate=false
+	if _,ok:=filterJob(data[0],src,f,now);ok{t.Fatal("undated job passed strict date filter")}
+	if officialLink("https://jobs.lever.co.evil.example/example/12345678-abcd-1234-9876-123456789abc/apply",src)!=""{t.Fatal("unofficial link accepted")}
+	src.Slug="../evil";if validSource(src){t.Fatal("URL traversal accepted")}
+}
+
+func TestDeduplicationAndProviderBoundary(t *testing.T){
+	a:=Job{Company:"Example",Title:"Go Engineer",Location:"India",Description:"2 years of experience",ApplyURL:ashbyLink}
+	b:=a;b.ApplyURL=leverLink
+	if len(uniqueJobs([]Job{a,b}))!=1{t.Fatal("exact cross-source duplicate retained")}
+	b.Description+=" Different responsibilities"
+	if len(uniqueJobs([]Job{a,b}))!=2{t.Fatal("distinct job incorrectly merged")}
+	if (AIConfig{Provider:"https://evil.example",Model:"test",Key:"dummy"}).Valid(){t.Fatal("arbitrary AI endpoint allowed")}
+	service:=New(nil);var call toolCall;call.ID="test";call.Type="function";call.Function.Name="read_resume";call.Function.Arguments="{}"
+	if service.toolResult(t.Context(),call,false)!="Resume access not approved."{t.Fatal("unapproved resume access")}
+	call.Function.Name="submit_application"
+	if service.toolResult(t.Context(),call,true)!="Tool not allowed."{t.Fatal("write tool permitted")}
+	if _,err:=service.Chat(t.Context(),"hello",false);!errors.Is(err,ErrUnavailable){t.Fatal("unconfigured AI pretended to respond")}
+	if _,err:=ParsePDF(t.Context(),[]byte("not pdf"));!errors.Is(err,ErrInvalid){t.Fatal("non-PDF accepted")}
+}
+
+func TestAIResponseParsing(t *testing.T){
+	config:=AIConfig{Provider:"groq",Model:"test",Key:"dummy"}
+	body:=`{"choices":[{"message":{"role":"assistant","content":"Test response"}}]}`
+	message,_,err:=complete(t.Context(),&http.Client{Transport:fixtureTransport{t,body,"api.groq.com"}},config,[]any{modelMessage{Role:"user",Content:"test"}},toolDefinitions(false))
+	if err!=nil||message.Content!="Test response"{t.Fatal("provider response parse failed")}
+	body=`{"choices":[{"message":{"role":"assistant","content":null,"tool_calls":[{"id":"call1","type":"function","function":{"name":"list_opportunities","arguments":"{}"}}]}}]}`
+	message,_,err=complete(t.Context(),&http.Client{Transport:fixtureTransport{t,body,"api.groq.com"}},config,[]any{},toolDefinitions(false))
+	if err!=nil||len(message.ToolCalls)!=1{t.Fatal("tool call parse failed")}
+}
+
+func TestCareerPostgres(t *testing.T){
+	dsn:=os.Getenv("TEST_DATABASE_URL");if dsn==""{t.Skip("TEST_DATABASE_URL not configured")}
+	ctx,cancel:=context.WithTimeout(t.Context(),45*time.Second);defer cancel()
+	config,err:=pgxpool.ParseConfig(dsn);if err!=nil{t.Fatal("test config")}
+	config.ConnConfig.DefaultQueryExecMode=pgx.QueryExecModeExec
+	admin,err:=pgxpool.NewWithConfig(ctx,config.Copy());if err!=nil{t.Fatal("test pool")};defer admin.Close()
+	schema:=fmt.Sprintf("career_test_%d",time.Now().UnixNano());ident:=pgx.Identifier{schema}.Sanitize()
+	if _,err=admin.Exec(ctx,"CREATE SCHEMA "+ident);err!=nil{t.Fatal(err)}
+	defer dropCareerSchema(admin,ident)
+	config.ConnConfig.RuntimeParams["search_path"]=schema
+	pool,err:=pgxpool.NewWithConfig(ctx,config);if err!=nil{t.Fatal(err)};defer pool.Close()
+	if err=database.Migrate(ctx,pool);err!=nil{t.Fatal("migration:",err)}
+	if err=database.Migrate(ctx,pool);err!=nil{t.Fatal("repeat migration:",err)}
+	s:=New(pool)
+	settings,err:=s.Settings(ctx);if err!=nil||settings.Enabled||!ValidFilters(settings.Filters){t.Fatalf("settings: %+v %v",settings,err)}
+	if _,err=pool.Exec(ctx,"INSERT INTO career_sources(company,provider,slug,verified_at) VALUES('Example','ashby','example',now())");err!=nil{t.Fatal(err)}
+	if err=s.Queue(ctx,DefaultFilters());err!=nil{t.Fatal(err)}
+	if err=s.Queue(ctx,DefaultFilters());!errors.Is(err,ErrConflict){t.Fatalf("expected conflict: %v",err)}
+	id,f,err:=s.claimRun(ctx);if err!=nil||id==0||!ValidFilters(f){t.Fatalf("claim: %d %+v %v",id,f,err)}
+	job:=Job{Company:"Example",Provider:"ashby",Title:"Go Engineer",ApplyURL:ashbyLink,Description:"2 years of experience",Experience:"2 years",Date:datePointer(time.Now())}
+	if err=s.finishRun(ctx,id,[]Job{job},1,1,[]string{});err!=nil{t.Fatal("finish:",err)}
+	jobs,err:=s.Jobs(ctx);if err!=nil||len(jobs)!=1||jobs[0].ID==0{t.Fatalf("jobs: %+v %v",jobs,err)}
+	if err=s.QueueApplication(ctx,jobs[0].ID);err!=nil{t.Fatal(err)}
+	apps,err:=s.Applications(ctx);if err!=nil||len(apps)!=1||apps[0].Status!="review"{t.Fatal("application queue failed",err)}
+	if err=s.UpdateApplication(ctx,apps[0].ID,"applied","");!errors.Is(err,ErrInvalid){t.Fatal("skipped approval")}
+	if err=s.UpdateApplication(ctx,apps[0].ID,"approved","manual review");err!=nil{t.Fatal(err)}
+	if err=s.UpdateApplication(ctx,apps[0].ID,"applied","user confirmed manual submission");err!=nil{t.Fatal(err)}
+	if err=s.SaveResume(ctx,"Golang experience");err!=nil{t.Fatal(err)}
+	if resume,err:=s.Resume(ctx);err!=nil||resume!="Golang experience"{t.Fatal("resume persistence")}
+	if err=s.saveTurn(ctx,"test question","test answer");err!=nil{t.Fatal(err)}
+	messages,err:=s.Messages(ctx);if err!=nil||len(messages)!=2||messages[1].Content!="test answer"{t.Fatal("conversation persistence")}
+	if err=s.ClearMessages(ctx);err!=nil{t.Fatal(err)}
+	if messages,err=s.Messages(ctx);err!=nil||len(messages)!=0{t.Fatal("conversation cleanup")}
+	settings.Enabled=true;settings.IntervalHours=6
+	if err=s.SaveSettings(ctx,settings);err!=nil{t.Fatal(err)}
+	if _,err=pool.Exec(ctx,"UPDATE career_settings SET next_run_at=now()-interval '1 minute'");err!=nil{t.Fatal(err)}
+	id,_,err=s.claimRun(ctx);if err!=nil||id==0{t.Fatal("scheduled run not claimed",err)}
+}
+func dropCareerSchema(pool *pgxpool.Pool,ident string){
+	ctx,cancel:=context.WithTimeout(context.Background(),10*time.Second);defer cancel()
+	pool.Exec(ctx,"DROP SCHEMA "+ident+" CASCADE")
+}

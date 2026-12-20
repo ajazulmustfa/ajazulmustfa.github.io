@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"portfolio/handlers"
+	"portfolio/career"
 	"portfolio/middleware"
 	"portfolio/utils"
 )
@@ -69,13 +70,15 @@ func registerAdminRoutes(api *gin.RouterGroup, auth *AuthService, pool *pgxpool.
 	admin := api.Group("/admin")
 	admin.Use(auth.Authenticate, auth.Authorize)
 	admin.GET("/overview", handlers.AdminOverview)
-	admin.GET("/agent", handlers.AgentDashboard)
+	careerService := career.New(pool)
+	admin.GET("/agent", handlers.CareerDashboard(careerService))
 
 	jobs := handlers.NewJobHandler(pool)
 	admin.GET("/jobs", middleware.RateLimit(6), jobs.Search)
 	admin.GET("/jobs/saved", jobs.ListSaved)
 	admin.POST("/jobs/saved", jobs.Save)
 	admin.POST("/jobs/saved/remove", jobs.Remove)
+	handlers.RegisterCareer(admin, careerService)
 }
 
 func routeNotFound(c *gin.Context) {

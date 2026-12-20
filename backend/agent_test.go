@@ -94,6 +94,8 @@ func TestJobRoutesRequireAdmin(t *testing.T) {
 	}, jwt.SigningMethodHS256)
 	for _, route := range []struct{ method, path string }{
 		{"GET", "/jobs"}, {"GET", "/jobs/saved"}, {"POST", "/jobs/saved"}, {"POST", "/jobs/saved/remove"},
+		{"GET", "/career/state"}, {"POST", "/career/sources"}, {"POST", "/career/discovery"}, {"POST", "/career/settings"},
+		{"GET", "/career/resume"}, {"POST", "/career/resume/pdf"}, {"POST", "/career/messages"}, {"POST", "/career/messages/clear"}, {"POST", "/career/applications/update"},
 	} {
 		path := "/api/v1/admin" + route.path
 		if result := authRequest(router, route.method, path, "", ""); result.Code != http.StatusUnauthorized {
