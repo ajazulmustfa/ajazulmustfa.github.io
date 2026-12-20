@@ -45,8 +45,38 @@
         <div><span class="muted">Development phase</span><strong id="phase"></strong></div>
         <div><span class="muted">Automation</span><strong id="automation"></strong></div>
       </div>
-      <h2>Job search workspace</h2>
-      <p class="muted">Job searches and applications are not enabled in this phase.</p>
+      <section id="job-finder" hidden aria-labelledby="jobs-title">
+        <h2 id="jobs-title">Job finder</h2>
+        <div class="panel">
+          <p class="muted">Go backend roles compatible with 2–3 years of experience, published or republished in the last 72 hours.</p>
+          <form id="job-search-form">
+            <div class="job-filters">
+              <div>
+                <label for="job-location">Location (optional)</label>
+                <input id="job-location" type="search" maxlength="100" placeholder="India, Germany, Japan…">
+              </div>
+              <div>
+                <label for="job-workplace">Workplace</label>
+                <select id="job-workplace">
+                  <option value="">Any workplace</option>
+                  <option value="Remote">Remote</option>
+                  <option value="Hybrid">Hybrid</option>
+                  <option value="OnSite">On-site</option>
+                </select>
+              </div>
+            </div>
+            <button type="submit" id="job-search-button">Find jobs</button>
+          </form>
+          <p id="job-status" class="muted" role="status" aria-live="polite"></p>
+          <div id="job-results" class="job-list"></div>
+        </div>
+        <h2>Saved jobs</h2>
+        <div class="panel">
+          <p id="saved-status" class="muted" role="status" aria-live="polite"></p>
+          <div id="saved-results" class="job-list"></div>
+        </div>
+      </section>
+      <h2>Agent modules</h2>
       <div id="modules" class="modules"></div>
     </section>
   </main>

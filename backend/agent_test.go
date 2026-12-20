@@ -57,11 +57,15 @@ func TestAgentDashboard(t *testing.T) {
 	if err := json.Unmarshal(result.Body.Bytes(), &dashboard); err != nil {
 		t.Fatal(err)
 	}
-	if dashboard.Phase != 1 || dashboard.Automation != "disabled" || len(dashboard.Modules) != 4 {
+	if dashboard.Phase != 2 || dashboard.Automation != "disabled" || len(dashboard.Modules) != 4 {
 		t.Fatalf("unexpected dashboard: %+v", dashboard)
 	}
 	for _, module := range dashboard.Modules {
-		if module.Name == "" || module.Status != "planned" {
+		expected := "planned"
+		if module.Name == "Job finder" {
+			expected = "available"
+		}
+		if module.Name == "" || module.Status != expected {
 			t.Fatalf("unexpected module: %+v", module)
 		}
 	}
@@ -71,5 +75,39 @@ func TestAgentDashboard(t *testing.T) {
 	}
 	if result := authRequest(router, http.MethodGet, path, token, ""); result.Code != http.StatusUnauthorized {
 		t.Fatalf("revoked agent token HTTP %d", result.Code)
+	}
+}
+
+func TestJobRoutesRequireAdmin(t *testing.T) {
+	key := configureAuth(t)
+	t.Setenv("JOB_BOARDS", "")
+	t.Setenv("JOB_SAVED_FILE", "")
+	router := NewRouter(fakeSender)
+	now := time.Now()
+	viewer := signedToken(t, key, models.Claims{
+		Role: "viewer",
+		RegisteredClaims: jwt.RegisteredClaims{
+			Issuer: tokenIssuer, Subject: testEmail, Audience: jwt.ClaimStrings{tokenAudience},
+			ID: "job-viewer", IssuedAt: jwt.NewNumericDate(now.Add(-time.Minute)),
+			NotBefore: jwt.NewNumericDate(now.Add(-time.Minute)), ExpiresAt: jwt.NewNumericDate(now.Add(time.Minute)),
+		},
+	}, jwt.SigningMethodHS256)
+	for _, route := range []struct{ method, path string }{
+		{"GET", "/jobs"}, {"GET", "/jobs/saved"}, {"POST", "/jobs/saved"}, {"POST", "/jobs/saved/remove"},
+	} {
+		path := "/api/v1/admin" + route.path
+		if result := authRequest(router, route.method, path, "", ""); result.Code != http.StatusUnauthorized {
+			t.Fatalf("anonymous %s: %d", route.path, result.Code)
+		}
+		if result := authRequest(router, route.method, path, viewer, ""); result.Code != http.StatusForbidden {
+			t.Fatalf("viewer %s: %d", route.path, result.Code)
+		}
+	}
+	token := login(t, router)
+	if result := authRequest(router, http.MethodGet, "/api/v1/admin/jobs", token, ""); result.Code != http.StatusServiceUnavailable {
+		t.Fatalf("unconfigured jobs HTTP %d", result.Code)
+	}
+	if result := authRequest(router, http.MethodGet, "/api/v1/admin/jobs?workplace=invalid", token, ""); result.Code != http.StatusBadRequest {
+		t.Fatalf("invalid filter HTTP %d", result.Code)
 	}
 }
