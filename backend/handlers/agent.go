@@ -36,14 +36,16 @@ func (h *CareerHandler) Dashboard(c *gin.Context) {
 		return
 	}
 	aiStatus := "not configured"
-	if h.service.AIAvailable() { aiStatus = "configured" }
+	if h.service.AIAvailable() {
+		aiStatus = "configured"
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"phase": 3, "automation": "manual approval only",
 		"modules": []agentModule{
-			{Name:"Job discovery",Status:"available"},
-			{Name:"AI chat and resume matching",Status:aiStatus},
-			{Name:"Resume storage",Status:"available"},
-			{Name:"Application tracker",Status:"available"},
+			{Name: "Job discovery", Status: "available"},
+			{Name: "AI chat and resume matching", Status: aiStatus},
+			{Name: "Resume storage", Status: "available"},
+			{Name: "Application tracker", Status: "available"},
 		},
 	})
 }

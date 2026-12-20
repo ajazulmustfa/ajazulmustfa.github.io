@@ -8,8 +8,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"portfolio/handlers"
 	"portfolio/career"
+	"portfolio/handlers"
 	"portfolio/middleware"
 	"portfolio/utils"
 )

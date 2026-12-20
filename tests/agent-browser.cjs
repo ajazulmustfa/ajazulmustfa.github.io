@@ -178,7 +178,12 @@ async function testCareerV1(page) {
   await page.getByText("Mock provider response for browser test.").waitFor();
   await page.screenshot({path:"agent-previews/v1-desktop.png",fullPage:true});
   await page.setViewportSize({width:390,height:844});
-  assert.equal(await page.evaluate(noHorizontalOverflow),true);
+  const overflow = await page.evaluate(function findOverflow() {
+    return Array.from(document.querySelectorAll("body *")).filter(function isOverflowing(node) {
+      return node.getBoundingClientRect().right > innerWidth + 1;
+    }).map(function describe(node) { return node.tagName + "#" + node.id + "." + node.className; });
+  });
+  assert.equal(await page.evaluate(noHorizontalOverflow),true,JSON.stringify(overflow));
   await page.screenshot({path:"agent-previews/v1-mobile.png",fullPage:true});
   await page.locator("#logout-button").click();
   assert.equal(await page.locator("#chat-history article").count(),0);

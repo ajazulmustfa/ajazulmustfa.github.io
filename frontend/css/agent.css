@@ -165,3 +165,16 @@ svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width:
 #discovery-status, #application-status, #source-status, #schedule-status { margin: 12px 0; }
 #advanced-jobs .job-list, #application-list { margin-top: 15px; }
 .application-fields { display: grid; gap: 8px; margin-top: 12px; }
+
+@media (max-width: 700px) {
+  .agent-grid { grid-template-columns: minmax(0, 1fr); }
+  .panel-header { flex-wrap: wrap; }
+  .panel-header > div { min-width: 0; overflow-wrap: anywhere; }
+  .panel-header .tag { margin-left: 0; white-space: normal; }
+  .state-pill { white-space: normal; }
+  .phase-line { flex-wrap: wrap; }
+  .career-form, .chat-history, .application-fields { min-width: 0; }
+  #sidebar-nav .nav-link { white-space: normal; font-size: 13px; gap: 7px; padding-inline: 8px; }
+  .sidebar-footer .nav-link { white-space: normal; min-width: 0; }
+  input[type="file"] { max-width: 100%; }
+}

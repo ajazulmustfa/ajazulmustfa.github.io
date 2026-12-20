@@ -7,8 +7,8 @@ import (
 	"os"
 	"time"
 
-	"portfolio/database"
 	"portfolio/career"
+	"portfolio/database"
 	"portfolio/services"
 
 	"github.com/gin-gonic/gin"

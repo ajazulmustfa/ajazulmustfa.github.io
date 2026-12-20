@@ -29,14 +29,10 @@ jobs:
         with:
           go-version: '1.25.x'
           cache: false
-      - name: Format changed Go source for review
+      - name: Check Go formatting
         run: |
-          gofmt -w backend/career/*.go backend/handlers/career.go backend/handlers/agent.go backend/database/database.go backend/routes.go backend/application.go backend/agent_test.go backend/services/saved_jobs_test.go
-          git diff -- backend > career-format.patch
-      - uses: actions/upload-artifact@v4
-        with:
-          name: career-format
-          path: career-format.patch
+          files=$(gofmt -l backend/career/*.go backend/handlers/career.go backend/handlers/agent.go backend/database/database.go backend/routes.go backend/application.go backend/agent_test.go backend/services/saved_jobs_test.go)
+          test -z "$files" || { echo "$files"; exit 1; }
       - name: Resolve Go dependencies
         working-directory: backend
         run: |
