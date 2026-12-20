@@ -95,6 +95,8 @@ img { display: block; max-width: 100%; }
 .secondary { color: #e8e3ed; background: #1a1920; border-color: #403c49; }
 .secondary:hover { background: #26232f; }
 .btn.small { min-height: 37px; padding: 8px 14px; }
+.nav-actions .btn { white-space: nowrap; }
+.agent-link { color: var(--accent); border-color: var(--accent); gap: 6px; }
 .full { width: 100%; }
 
 /* Intro */
@@ -225,6 +227,19 @@ h3 { margin: 0 0 12px; font-size: 21px; font-weight: 700; line-height: 1.35; let
   .project-body, .service-card { padding: 17px; }
   .about-grid, .contact-grid { gap: 32px; }
 }
+@media (max-width: 900px) {
+  .nav-wrap { min-height: 62px; }
+  .mobile-toggle { display: grid; }
+  .desktop-hire { display: none; }
+  .brand-name { font-size: 14px; }
+  .nav { display: none; flex-direction: column; align-items: stretch; gap: 0; position: absolute; top: 62px; left: 0; right: 0; padding: 15px 20px; background: #101016; border-bottom: 1px solid #403c49; }
+  .nav.open { display: flex; }
+  .nav a { padding: 13px; font-size: 16px; }
+}
+@media (max-width: 440px) {
+  .header .brand-name { display: none; }
+  .nav-wrap { gap: 12px; }
+}
 @media (max-width: 800px) {
   .studio-frame { left: 13%; }
   .studio-shade { background: linear-gradient(90deg, #0b0b10 4%, #0b0b10ef 28%, #0b0b1090 47%, transparent 82%), linear-gradient(transparent 78%, #0b0b10d9); }
@@ -233,13 +248,6 @@ h3 { margin: 0 0 12px; font-size: 21px; font-weight: 700; line-height: 1.35; let
 }
 @media (max-width: 720px) {
   .container, .nav-wrap { width: calc(100% - 32px); }
-  .nav-wrap { min-height: 62px; }
-  .mobile-toggle { display: grid; }
-  .desktop-hire { display: none; }
-  .brand-name { font-size: 14px; }
-  .nav { display: none; flex-direction: column; align-items: stretch; gap: 0; position: absolute; top: 62px; left: 0; right: 0; padding: 15px 20px; background: #101016; border-bottom: 1px solid #403c49; }
-  .nav.open { display: flex; }
-  .nav a { padding: 13px; font-size: 16px; }
   .studio-layout { min-height: 0; padding-block: 44px 35px; }
   .studio-frame { opacity: .85; height: 100%; left: 0; }
   .studio-frame img { object-position: 65% center; }

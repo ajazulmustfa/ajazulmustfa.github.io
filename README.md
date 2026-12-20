@@ -88,7 +88,7 @@ Backend hosting and email credentials are not provisioned by the frontend deploy
 
 ## ID7M AI Agent — Phase 1
 
-The portfolio footer links to `/agent/`. The public homepage remains the portfolio.
+The portfolio navigation and footer link to `/agent/`. The public homepage remains the portfolio.
 The static agent page contains only a login form and empty dashboard shell. The
 dashboard is shown after successful login, identity verification and a successful
 admin-only API response. The Go server decides which modules are available.

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 
 test("live frontend uses the Go API for project filtering and details", async () => {
@@ -179,4 +180,14 @@ test("agent UI reveals dashboard only after an admin response and clears it on l
   assert.equal(element("identity").textContent, "");
   assert.equal(element("modules").children.length, 0);
   assert.equal(calls.at(-1), "/api/v1/auth/logout");
+});
+
+test("portfolio header links to the existing agent sign-in page", async () => {
+  const homepage = await readFile(new URL("../frontend/index.html", import.meta.url), "utf8");
+  const agent = await readFile(new URL("../frontend/agent/index.html", import.meta.url), "utf8");
+  const actions = homepage.match(/<div class="nav-actions">([\s\S]*?)<\/div>/)?.[1];
+  assert.ok(actions);
+  assert.match(actions, /<a class="btn small secondary agent-link" href="\/agent\/" rel="nofollow">[\s\S]*?<svg[^>]*aria-hidden="true"[\s\S]*?AI Agent\s*<\/a>\s*<a[^>]*>Let's talk<\/a>/);
+  assert.match(agent, /id="login-panel"/);
+  assert.match(agent, /id="dashboard" hidden/);
 });
