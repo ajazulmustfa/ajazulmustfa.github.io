@@ -2,6 +2,7 @@ import * as api from "./agent-api.js";
 import { openJobFinder, clearJobFinder } from "./jobs.js";
 import { openCareer, clearCareer } from "./career.js";
 import { stopVoice } from "./voice.js";
+import { stopAvatar } from "./avatar-local.js";
 
 const loginPanel = document.getElementById("login-panel");
 const dashboardPanel = document.getElementById("dashboard");
@@ -34,7 +35,7 @@ const sections = [
 ];
 
 function showSection(view, focusHeading = true) {
-  if (view !== "agent-view") stopVoice();
+  if (view !== "agent-view") { stopVoice(); stopAvatar(); }
   for (const section of sections) {
     const active = section.view === view;
     document.getElementById(section.view).hidden = !active;
