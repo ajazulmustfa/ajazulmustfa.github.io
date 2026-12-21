@@ -87,3 +87,43 @@ and per-IP proxy rate limits. Standard JWT login remains unchanged, with no refr
 - Deploy the updated backend separately to enable renewal. Without it the
   frontend falls back to the legacy 15-minute session. Do not disable expiry
   or store passwords to work around an outdated backend.
+
+
+## Browser password management
+
+The login screen supports password visibility, changing a known password, and
+email-based recovery. Change/reset require the existing PostgreSQL database.
+Migration 003 creates admin_credentials. On startup with DATABASE_URL, the
+server seeds the configured ADMIN_EMAIL from ADMIN_PASSWORD_HASH only if no
+credential record exists. Thereafter the stored bcrypt hash and version are
+authoritative. A database or migration failure disables admin authentication
+rather than accepting the old bootstrap password. Without DATABASE_URL, legacy
+login still works but password change/reset are unavailable.
+
+Password changes require the current password. Reset requests send an opaque
+single-use code only to ADMIN_EMAIL, never a supplied recipient. The code expires
+in 10 minutes and is lost on a process restart. Requests use generic responses,
+rate limits, and a one-minute resend cooldown. A successful change/reset updates
+the hash and version before revoking access JWTs and renewable tab sessions.
+Sign in again with the new password. Passwords must differ from the current
+password and contain at least 12 characters, at most 72 UTF-8 bytes.
+
+To enable recovery mail, use an existing authorized Resend account and valid
+sender: privately configure ADMIN_RESET_ENABLED=true, RESEND_API_KEY and
+CONTACT_FROM on the EC2 service and ensure ADMIN_EMAIL can receive email from
+that sender. No new provider, paid plan or credential is provisioned by this PR.
+Verify a real recovery message after deployment; the API's generic accepted
+response is not proof of delivery. No reset code, password or hash is printed
+to logs or stored in browser storage. Keep the login page on HTTPS.
+
+**Operational warning:** do not remove DATABASE_URL or roll back to a binary
+that predates database-backed credentials after changing the password. Such
+versions can still accept the old environment bootstrap hash. If rollback is
+necessary, use the existing trusted EC2 administrative process to regenerate
+and update ADMIN_PASSWORD_HASH to the current password in the private service
+environment before starting an older binary; never paste the password/hash in
+GitHub or chat. The implementation assumes the existing single API process;
+a multi-instance setup requires shared credential-version checks.
+
+Tests use mocked email delivery and a disposable PostgreSQL schema (only when
+TEST_DATABASE_URL is set). No actual email is sent during CI.

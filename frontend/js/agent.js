@@ -1,4 +1,5 @@
 import * as api from "./agent-api.js";
+import { bindPasswordUI, resetPasswordUI } from "./password-ui.js";
 import { openJobFinder, clearJobFinder } from "./jobs.js";
 import { openCareer, clearCareer } from "./career.js";
 
@@ -164,6 +165,7 @@ function clearSession(message, preserveStoredSession = false) {
   renewPromise = null;
   clearTimeout(expiryTimer);
   form.reset();
+  resetPasswordUI();
   document.getElementById("identity").textContent = "";
   document.getElementById("phase").textContent = "";
   document.getElementById("automation").textContent = "";
@@ -332,6 +334,7 @@ async function signIn(event) {
   if (!api.agentAPIAvailable || loginButton.disabled) return;
   forgetStoredSession();
   loginButton.disabled = true;
+  resetPasswordUI();
   showStatus("Signing in…");
   const version = ++sessionVersion;
   const startedAt = Date.now();
@@ -400,6 +403,10 @@ async function signOut() {
   }
 }
 
+function passwordUpdated() {
+  clearSession("Password updated. Sign in with your new password.");
+}
+
 function leavePage() {
   // Hide private data on navigation, including the back/forward cache.
   // Retain the previously verified token for a same-tab reload only.
@@ -413,6 +420,7 @@ function restorePage(event) {
 }
 
 bindNavigation();
+bindPasswordUI(showStatus, passwordUpdated);
 form.addEventListener("submit", signIn);
 logoutButton.addEventListener("click", signOut);
 window.addEventListener("pagehide", leavePage);

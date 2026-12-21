@@ -30,7 +30,7 @@ func newRouterWithCareer(send handlers.SendContactFunc, pool *pgxpool.Pool, care
 	router.RedirectTrailingSlash = false
 	router.SetTrustedProxies(nil)
 
-	auth, _ := AuthFromEnv()
+	auth := authForRouter(pool)
 
 	api := router.Group("/api/v1")
 	registerPublicRoutes(api, send)
@@ -68,6 +68,9 @@ func registerAuthRoutes(api *gin.RouterGroup, auth *AuthService) {
 	loginLimit := middleware.RateLimit(8)
 	routes.POST("/login", loginLimit, auth.LoginHandler)
 	routes.POST("/tab/login", loginLimit, auth.TabLoginHandler)
+	routes.POST("/password/change", loginLimit, auth.ChangePasswordHandler)
+	routes.POST("/password/forgot", middleware.RateLimit(3), auth.ForgotPasswordHandler)
+	routes.POST("/password/reset", middleware.RateLimit(6), auth.ResetPasswordHandler)
 	routes.POST("/tab/refresh", middleware.RateLimit(30), auth.RefreshTabHandler)
 	routes.POST("/tab/logout", middleware.RateLimit(30), auth.EndTabHandler)
 	routes.GET("/me", auth.Authenticate, auth.Me)

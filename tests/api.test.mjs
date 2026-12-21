@@ -539,3 +539,33 @@ test("tab login falls back only when the older backend lacks the route", async f
   await assert.rejects(api.tabLogin("admin@example.test","bad-password"),/Invalid credentials/);
   assert.deepEqual(calls,["/api/v1/auth/tab/login"]);
 });
+
+test("password actions send private data only to the expected HTTPS API endpoints", async function testPasswordAPI() {
+  globalThis.window = {PORTFOLIO_API_BASE:"https://api.example.test/api/v1",location:{protocol:"https:",hostname:"example.test"}};
+  const calls = [];
+  globalThis.fetch = async function mockPasswords(url,options) {
+    calls.push({url,method:options.method,body:JSON.parse(options.body),headers:options.headers,cache:options.cache});
+    return new Response(null,{status:204});
+  };
+  const api = await import("../frontend/js/agent-api.js?password-actions");
+  await api.requestPasswordReset("admin@example.test");
+  await api.resetPassword("admin@example.test","fake-code","new-test-password");
+  await api.changePassword("admin@example.test","old-test-password","new-test-password");
+  assert.deepEqual(calls.map(function path(call) { return call.url; }),[
+    "https://api.example.test/api/v1/auth/password/forgot",
+    "https://api.example.test/api/v1/auth/password/reset",
+    "https://api.example.test/api/v1/auth/password/change",
+  ]);
+  assert.deepEqual(calls.map(function body(call) { return call.body; }),[
+    {email:"admin@example.test"},
+    {email:"admin@example.test",code:"fake-code",new_password:"new-test-password"},
+    {email:"admin@example.test",current_password:"old-test-password",new_password:"new-test-password"},
+  ]);
+  for (const call of calls) {
+    assert.equal(call.method,"POST");
+    assert.equal(call.cache,"no-store");
+    assert.equal(call.headers.Authorization,undefined);
+  }
+  globalThis.fetch = async function unavailable() { return new Response("{}",{status:404}); };
+  await assert.rejects(api.requestPasswordReset("admin@example.test"),/updated backend/);
+});

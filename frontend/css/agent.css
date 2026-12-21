@@ -178,3 +178,10 @@ svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width:
   .sidebar-footer .nav-link { white-space: normal; min-width: 0; }
   input[type="file"] { max-width: 100%; }
 }
+
+/* Password controls share the existing compact login panel. */
+.password-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.password-actions button { flex: 1 1 auto; }
+.login input[type="checkbox"] { width: auto; margin: 0; }
+.login .check-label { display: flex; align-items: center; gap: 8px; }
+#back-to-sign-in { margin-top: 12px; width: 100%; }

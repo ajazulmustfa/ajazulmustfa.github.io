@@ -19,14 +19,51 @@
       <a href="../" class="brand">id7m<span>.</span></a>
       <p class="eyebrow">Private career workspace</p>
       <h1 id="login-title">Welcome back.</h1>
-      <p class="muted">Sign in with your administrator account.</p>
+      <p id="login-description" class="muted">Sign in with your administrator account.</p>
       <form id="login-form">
         <label for="email">Email</label>
         <input id="email" type="email" autocomplete="username" required>
         <label for="password">Password</label>
         <input id="password" type="password" autocomplete="current-password" required>
+        <label class="check-label"><input id="show-password" type="checkbox"> Show password</label>
         <button id="login-button" type="submit" disabled>Sign in</button>
+        <div class="password-actions">
+          <button id="forgot-password" class="secondary" type="button">Forgot password?</button>
+          <button id="change-password" class="secondary" type="button">Change password</button>
+        </div>
       </form>
+      <form id="forgot-form" hidden>
+        <label for="forgot-email">Administrator email</label>
+        <input id="forgot-email" type="email" autocomplete="email" required maxlength="254">
+        <button id="send-reset-code" type="submit">Send reset code</button>
+        <button id="have-reset-code" class="secondary" type="button">I already have a code</button>
+      </form>
+      <form id="reset-form" hidden>
+        <label for="reset-email">Administrator email</label>
+        <input id="reset-email" type="email" autocomplete="email" required maxlength="254">
+        <label for="reset-code">Reset code</label>
+        <input id="reset-code" type="text" autocomplete="one-time-code" maxlength="43" required>
+        <label for="reset-new-password">New password</label>
+        <input id="reset-new-password" type="password" autocomplete="new-password" minlength="12" maxlength="72" required>
+        <label for="reset-confirm-password">Confirm new password</label>
+        <input id="reset-confirm-password" type="password" autocomplete="new-password" minlength="12" maxlength="72" required>
+        <label class="check-label"><input id="show-reset-password" type="checkbox"> Show passwords</label>
+        <button id="reset-submit" type="submit">Reset password</button>
+        <button id="resend-code" class="secondary" type="button">Request another code</button>
+      </form>
+      <form id="change-form" hidden>
+        <label for="change-email">Administrator email</label>
+        <input id="change-email" type="email" autocomplete="username" required maxlength="254">
+        <label for="current-password">Current password</label>
+        <input id="current-password" type="password" autocomplete="current-password" required>
+        <label for="change-new-password">New password</label>
+        <input id="change-new-password" type="password" autocomplete="new-password" minlength="12" maxlength="72" required>
+        <label for="change-confirm-password">Confirm new password</label>
+        <input id="change-confirm-password" type="password" autocomplete="new-password" minlength="12" maxlength="72" required>
+        <label class="check-label"><input id="show-change-password" type="checkbox"> Show passwords</label>
+        <button id="change-submit" type="submit">Update password</button>
+      </form>
+      <button id="back-to-sign-in" class="secondary" type="button" hidden>Back to sign in</button>
       <a href="../" class="back">← Back to portfolio</a>
     </section>
     <p id="status" class="status" role="status" aria-live="polite">Checking API configuration…</p>
