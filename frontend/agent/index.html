@@ -9,6 +9,7 @@
   <title>ID7M — Private AI Career Agent</title>
   <link rel="icon" href="../favicon.svg">
   <link rel="stylesheet" href="../css/agent.css">
+  <link rel="stylesheet" href="../css/agent-visual.css">
   <script src="../js/config.js"></script>
   <script type="module" src="../js/agent.js"></script>
 </head>
@@ -16,6 +17,21 @@
   <main>
     <noscript>JavaScript is required to access the private agent.</noscript>
     <section id="login-panel" hidden class="login panel" aria-labelledby="login-title">
+      <div class="login-visual" aria-hidden="true">
+        <div class="visual-grid"></div>
+        <div class="visual-copy">
+          <span class="visual-brand">ID7M / AI CAREER AGENT</span>
+          <p class="visual-headline">Your next role,<br>in focus.</p>
+          <p class="visual-description">Discover Go opportunities, shortlist roles and track applications in one workspace.</p>
+        </div>
+        <div class="mascot-stage">
+          <span class="orbit orbit-outer"></span><span class="orbit orbit-inner"></span>
+          <span class="orbit-star orbit-star-one"></span><span class="orbit-star orbit-star-two"></span><span class="orbit-star orbit-star-three"></span>
+          <span class="mascot-shadow"></span>
+          <span class="mascot"><span class="mascot-antenna"></span><span class="mascot-ear mascot-ear-left"></span><span class="mascot-ear mascot-ear-right"></span><span class="mascot-head"><span class="mascot-visor"><span class="mascot-eye"></span><span class="mascot-eye"></span><span class="mascot-smile"></span></span></span><span class="mascot-arm mascot-arm-left"></span><span class="mascot-arm mascot-arm-right"></span><span class="mascot-body"><span class="mascot-core"></span></span></span>
+        </div>
+      </div>
+      <div class="login-content">
       <a href="../" class="brand">id7m<span>.</span></a>
       <p class="eyebrow">Private career workspace</p>
       <h1 id="login-title">Welcome back.</h1>
@@ -28,6 +44,7 @@
         <button id="login-button" type="submit" disabled>Sign in</button>
       </form>
       <a href="../" class="back">← Back to portfolio</a>
+      </div>
     </section>
     <p id="status" class="status" role="status" aria-live="polite">Checking API configuration…</p>
 
@@ -83,12 +100,12 @@
             <div class="agent-grid">
               <section class="panel chat-panel" aria-labelledby="chat-title">
                 <header class="panel-header">
-                  <div class="agent-mark" aria-hidden="true">✦</div>
+                  <div class="agent-mark agent-avatar" aria-hidden="true"><span class="mascot"><span class="mascot-antenna"></span><span class="mascot-ear mascot-ear-left"></span><span class="mascot-ear mascot-ear-right"></span><span class="mascot-head"><span class="mascot-visor"><span class="mascot-eye"></span><span class="mascot-eye"></span><span class="mascot-smile"></span></span></span><span class="mascot-arm mascot-arm-left"></span><span class="mascot-arm mascot-arm-right"></span><span class="mascot-body"><span class="mascot-core"></span></span></span></div>
                   <div><h3 id="chat-title">ID7M Assistant</h3><p class="muted">Career agent</p></div>
                   <span id="chat-state" class="tag">AI not connected</span>
                 </header>
                 <div id="chat-welcome" class="chat-body">
-                  <div class="welcome-mark" aria-hidden="true">✦</div>
+                  <div class="welcome-mark agent-avatar" aria-hidden="true"><span class="mascot"><span class="mascot-antenna"></span><span class="mascot-ear mascot-ear-left"></span><span class="mascot-ear mascot-ear-right"></span><span class="mascot-head"><span class="mascot-visor"><span class="mascot-eye"></span><span class="mascot-eye"></span><span class="mascot-smile"></span></span></span><span class="mascot-arm mascot-arm-left"></span><span class="mascot-arm mascot-arm-right"></span><span class="mascot-body"><span class="mascot-core"></span></span></span></div>
                   <h3>Your next opportunity starts here.</h3>
                   <p class="muted">Ask about discovered roles, compare a job with your resume or prepare a truthful application draft. AI requires a configured provider.</p>
                   <div class="quick-actions">

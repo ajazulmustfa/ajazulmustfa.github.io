@@ -99,6 +99,26 @@ function noHorizontalOverflow() {
   return document.documentElement.scrollWidth <= innerWidth;
 }
 
+async function testLoginDesign(page) {
+  await page.locator("#login-panel .mascot").waitFor({ state: "visible" });
+  assert.equal(await page.evaluate(noHorizontalOverflow), true);
+  assert.equal(await page.locator("#login-panel .mascot").evaluate(function getAnimation(node) {
+    return getComputedStyle(node).animationName;
+  }), "mascot-float");
+  await page.screenshot({ path: "agent-previews/login-desktop.png", fullPage: true, animations: "disabled" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await page.evaluate(noHorizontalOverflow), true);
+  assert.equal(await page.locator("#login-panel .mascot").isVisible(), true);
+  assert.equal(await page.locator("#login-button").isVisible(), true);
+  await page.screenshot({ path: "agent-previews/login-mobile.png", fullPage: true, animations: "disabled" });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  assert.equal(await page.locator("#login-panel .mascot").evaluate(function getAnimation(node) {
+    return getComputedStyle(node).animationName;
+  }), "none");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+}
+
 async function testDashboard(page) {
   const errors = [];
   function recordError(error) { errors.push(error.message); }
@@ -107,10 +127,12 @@ async function testDashboard(page) {
   await page.goto("http://127.0.0.1:8765/agent/");
   await page.locator("#login-button").waitFor({ state: "visible" });
   assert.equal(await page.locator("#dashboard").isVisible(), false);
+  await testLoginDesign(page);
   await page.locator("#email").fill("admin@example.test");
   await page.locator("#password").fill("test-only");
   await page.locator("#login-button").click();
   await page.locator("#dashboard").waitFor({ state: "visible" });
+  assert.equal(await page.locator(".agent-mark .mascot").isVisible(), true);
   await page.getByText("Saved jobs loaded: 0.").waitFor();
   await page.locator("#nav-applications").click();
   // Simulate a real browser reload: do not fill or submit the login form.
