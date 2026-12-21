@@ -1,4 +1,4 @@
-/* Command center — the portrait is fictional and generated for ID7M. */
+/* Command center — Ally portrait, adapted from skullvez. */
 :root { --accent:#8de5ed; --muted:#a4b7c9; --border:#293e54; --surface:#111d2d; --surface-raised:#16263a; --sidebar:#0b1523; color:#e8f2ff; background:#07111c; }
 .workspace { background:radial-gradient(ellipse at 48% 0%,#142c44 0,transparent 55%),#08131f; }
 .workspace-header { background:#0b1725; }
@@ -64,9 +64,29 @@ input, select, textarea,.composer-field { background:#0b1928; border-color:#3048
 @media(prefers-reduced-motion:reduce) { .voice-console .voice-wave i { animation:none!important; } }
 
 
-/* Actual WebGL bust is an original model; static portrait is a fallback. */
+/* Ally WebGL face is a licensed model; static portrait is a fallback. */
 .human-avatar { position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:pan-y; }
 .portrait-stage:has(.human-avatar:not([hidden])) { min-height:390px; }
 .portrait-stage:has(.human-avatar:not([hidden])) .portrait-frame { opacity:.44; pointer-events:none; }
 .avatar-render-status { font-size:12px; color:#a0d4df; }
 @media(max-width:760px) { .portrait-stage:has(.human-avatar:not([hidden])) { min-height:0; height:320px; } }
+
+
+/* Compact portrait and quiet, focused controls. */
+.voice-console {grid-template-columns:minmax(250px,340px) minmax(0,1fr);gap:24px;background:linear-gradient(120deg,#101b2b,#102130);border-color:#2d4a60;}
+.portrait-stage,.portrait-stage:has(.human-avatar:not([hidden])) {min-height:330px;background:radial-gradient(ellipse at 50% 43%,#28475e 0,#132537 50%,#0b1928 85%);}
+.ai-portrait {width:100%;height:100%;max-width:340px;object-fit:contain;mask-image:none;}
+.portrait-frame {width:min(78%,270px);opacity:.34;}
+.voice-controls {gap:12px;padding:22px 24px 22px 0;}
+.voice-identity h3 {font-size:clamp(26px,3vw,34px);margin:4px 0 6px;}
+.voice-wave {bottom:12px;height:32px;}
+.avatar-credit {font-size:11px;color:var(--muted);}
+.avatar-credit a {color:#a3e5f4;}
+.login-avatar {object-fit:contain;}
+@media(max-width:760px) {
+ .voice-console {grid-template-columns:minmax(0,1fr);gap:0;}
+ .portrait-stage,.portrait-stage:has(.human-avatar:not([hidden])) {min-height:0;height:300px;}
+ .voice-controls {padding:18px;}
+}
+
+.human-avatar[hidden],.ai-portrait[hidden] {display:none!important;}
