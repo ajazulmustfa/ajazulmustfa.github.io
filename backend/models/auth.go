@@ -11,10 +11,13 @@ type TokenResponse struct {
 	AccessToken string `json:"access_token"`
 	TokenType   string `json:"token_type"`
 	ExpiresIn   int64  `json:"expires_in"`
+	RefreshToken string `json:"refresh_token,omitempty"`
+	SessionExpiresIn int64 `json:"session_expires_in,omitempty"`
 }
 
 type Claims struct {
 	Role string `json:"role"`
+	SessionID string `json:"sid,omitempty"`
 	jwt.RegisteredClaims
 }
 

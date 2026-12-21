@@ -20,6 +20,7 @@ async function request(path, method, token, body, raw = false) {
   if (!agentAPIAvailable) {
     throw new Error("A secure live API is required.");
   }
+  if (typeof token === "function") token = await token();
   const headers = { Accept: "application/json" };
   if (token) headers.Authorization = "Bearer " + token;
   if (body) headers["Content-Type"] = raw ? "application/pdf" : "application/json";
@@ -49,13 +50,33 @@ async function request(path, method, token, body, raw = false) {
       const careerErrors = {400:"Invalid request, unavailable board, or unsupported PDF.",409:"Operation already active, duplicated or limit reached.",502:"AI provider unavailable. Check configuration and quota.",503:"Career feature is not configured."};
       throw new Error(careerErrors[response.status] || messages[response.status] || "Career request failed.");
     }
-    throw new Error(messages[response.status] || "Request failed. Please try again.");
+    const error = new Error(messages[response.status] || "Request failed. Please try again.");
+    error.status = response.status;
+    throw error;
   }
   return response.status === 204 ? null : response.json();
 }
 
 export function login(email, password) {
   return request("/auth/login", "POST", "", { email, password });
+}
+
+// A deployed legacy backend has no tab endpoint; preserve its normal login.
+export async function tabLogin(email, password) {
+  try {
+    return await request("/auth/tab/login", "POST", "", { email, password });
+  } catch (error) {
+    if (error.status !== 404) throw error;
+    return login(email, password);
+  }
+}
+
+export function refreshTab(renewal) {
+  return request("/auth/tab/refresh", "POST", renewal);
+}
+
+export function endTab(renewal) {
+  return request("/auth/tab/logout", "POST", renewal);
 }
 
 export function identity(token) {

@@ -66,5 +66,24 @@ Tokens expire after 15 minutes. Logout revocation and rate limits are in memory
 for a single process; restart clears them. A previously revoked token may remain
 valid until expiry after a restart, so rotate the signing secret if necessary.
 For multi-instance production sessions, use a shared durable revocation store
-and per-IP proxy rate limits. This phase intentionally has no refresh tokens,
-database-based user management, editable portfolio admin UI or admin CRUD.
+and per-IP proxy rate limits. Standard JWT login remains unchanged, with no refresh token. The separate\ntab session endpoints below support the dashboard.
+
+
+## Renewable dashboard tab sessions
+
+- POST /api/v1/auth/tab/login with the same login JSON to obtain a 15-minute
+  access JWT and a renewal credential with a fixed 24-hour absolute expiry.
+- POST /api/v1/auth/tab/refresh using the renewal credential (Bearer) to obtain
+  a new access JWT, never extending the original session deadline.
+- POST /api/v1/auth/tab/logout with the renewal credential revokes all access
+  JWTs issued to that session. Ordinary JWT logout also revokes that family.
+- Session records (maximum 32 active) and hashes of renewal credentials are
+  held in server memory; restarting the server invalidates them. Closing the
+  browser tab normally discards session storage, but does not notify the
+  server reliably. Explicit logout is recommended. The credential is reusable
+  until logout/expiry; keep it private. It cannot directly access admin APIs.
+- Tab login and legacy login share the existing login rate limiter. Refresh
+  and tab logout have independent per-process request limits.
+- Deploy the updated backend separately to enable renewal. Without it the
+  frontend falls back to the legacy 15-minute session. Do not disable expiry
+  or store passwords to work around an outdated backend.

@@ -65,7 +65,11 @@ func registerPublicRoutes(api *gin.RouterGroup, send handlers.SendContactFunc) {
 
 func registerAuthRoutes(api *gin.RouterGroup, auth *AuthService) {
 	routes := api.Group("/auth")
-	routes.POST("/login", middleware.RateLimit(8), auth.LoginHandler)
+	loginLimit := middleware.RateLimit(8)
+	routes.POST("/login", loginLimit, auth.LoginHandler)
+	routes.POST("/tab/login", loginLimit, auth.TabLoginHandler)
+	routes.POST("/tab/refresh", middleware.RateLimit(30), auth.RefreshTabHandler)
+	routes.POST("/tab/logout", middleware.RateLimit(30), auth.EndTabHandler)
 	routes.GET("/me", auth.Authenticate, auth.Me)
 	routes.POST("/logout", auth.Authenticate, auth.LogoutHandler)
 }

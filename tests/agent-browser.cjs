@@ -112,17 +112,21 @@ async function testDashboard(page) {
   await page.locator("#login-button").click();
   await page.locator("#dashboard").waitFor({ state: "visible" });
   await page.getByText("Saved jobs loaded: 0.").waitFor();
+  await page.locator("#nav-applications").click();
   // Simulate a real browser reload: do not fill or submit the login form.
   const expiresAt = await page.evaluate(function readExpiry() {
     return JSON.parse(sessionStorage.getItem("id7m.admin.session.v1")).expiresAt;
   });
   await page.reload();
   await page.locator("#dashboard").waitFor({state:"visible"});
-  await page.getByText("Saved jobs loaded: 0.").waitFor();
+  await page.locator("#applications-view").waitFor({state:"visible"});
   assert.equal(await page.evaluate(function readExpiry() {
     return JSON.parse(sessionStorage.getItem("id7m.admin.session.v1")).expiresAt;
   }), expiresAt);
   assert.equal(await page.locator("#login-panel").isVisible(), false);
+  assert.equal(await page.locator("#applications-view").isVisible(), true);
+  await page.locator("#nav-agent").click();
+  await page.getByText("Saved jobs loaded: 0.").waitFor();
   assert.equal(await page.locator("#agent-prompt").isDisabled(), true);
   assert.equal(await page.evaluate(noHorizontalOverflow), true);
   await page.screenshot({ path: "agent-previews/desktop.png", fullPage: true });
