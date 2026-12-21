@@ -161,3 +161,35 @@ input, select, textarea,.composer-field { background:#0b1928; border-color:#3048
  .visual-headline {font-size:38px;margin:16px 0 9px;}
  .login-visual .mascot-stage {height:245px;}
 }
+
+/* Login is a full-viewport split screen, not a centered modal. */
+@media(min-width:761px) {
+  #login-panel.login {
+    width:100%;max-width:none;min-height:100dvh;margin:0;padding:0;
+    grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);
+    border:0;border-radius:0;box-shadow:none;
+  }
+  #login-panel .login-visual {
+    min-height:0;padding:clamp(24px,4vw,64px);gap:12px;
+    background:radial-gradient(ellipse at 50% 65%,#23475f 0%,#0b1928 72%);
+  }
+  #login-panel .visual-copy {position:relative;z-index:2;}
+  #login-panel .visual-headline {font-size:clamp(32px,4.2vw,58px);margin:16px 0 10px;}
+  #login-panel .visual-description {max-width:440px;}
+  #login-panel .mascot-stage {flex:1 1 auto;min-height:200px;max-height:58dvh;height:auto;width:min(100%,620px);margin:0 auto;}
+  #login-panel .login-avatar {width:min(100%,540px);max-height:100%;border:0;box-shadow:none;border-radius:0;object-fit:contain;}
+  #login-panel .login-content {
+    width:min(100%,530px);margin:0 auto;padding:clamp(24px,4vw,48px);
+    align-self:center;justify-self:center;
+  }
+  #login-panel .login-content > .brand {margin-bottom:25px;}
+  #login-panel .login-content .back {margin-top:20px;}
+  #login-panel .login-content .status {width:100%;margin:12px 0 0;text-align:left;font-size:13px;}
+}
+@media(min-width:761px) and (max-height:680px) {
+  #login-panel .login-content {padding-block:16px;}
+  #login-panel .login-content > .brand {margin-bottom:12px;}
+  #login-panel .login-content h1 {font-size:32px;}
+  #login-panel .login-content form {margin-top:14px;gap:8px;}
+  #login-panel .login-visual {padding-block:20px;}
+}
