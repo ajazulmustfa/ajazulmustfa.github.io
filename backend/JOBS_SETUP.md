@@ -167,3 +167,47 @@ deduplicated, not merely similarly named roles. Search history retains recent
 run metadata and tracked jobs; untracked opportunities older than 30 days are
 pruned on successful worker completion. No automatic application submission,
 outreach sending, or paid-service activation.
+
+### Discovery and chat troubleshooting (audit 2026-12-21)
+
+The Opportunities page has two different search paths. Use **Find jobs across
+employer boards** for the PostgreSQL-backed discovery worker; the legacy Ashby
+search still depends separately on JOB_BOARDS. The primary button uses the
+filters in Sources & schedule and stays disabled until at least one source is
+verified and the worker is enabled. Use Sources & filters to review them.
+No recurring schedule is enabled automatically.
+
+The starter catalog lists eight researched employer boards from published ATS
+pages: AiPrise, Kong, Parspec, Coder, Sensor Tower, Sezzle, DoiT and Canonical.
+These are research targets, not eight current vacancies. Some historical
+postings have since closed (Sezzle and DoiT); only their employer board is linked.
+Direct JSON API retrieval from the research environment was unavailable, so
+API verification is deliberately performed on the user's explicit request by
+the existing server-side AddSource handler. Failed boards are reported and
+not saved. Review board ownership first. Region labels are research context,
+not evidence of visa sponsorship or cross-border remote eligibility.
+
+Zero results is not necessarily a failure. The default 72-hour window requires
+explicit dates and recognised experience phrases. Try 168 or 720 hours, then
+optionally include unknown/update dates and jobs without stated years. The
+latter are distinctly labelled for manual review, not confirmed 2–3 YOE
+matches. Explicit incompatible experience is still rejected. Ashby secondary
+locations are included in location matching. Actual posting dates/links still
+come from the provider response; the agent does not fabricate openings.
+
+AI chat is independent of discovery. If the status identifies a missing
+CAREER_AI_PROVIDER, CAREER_AI_MODEL or CAREER_AI_KEY, configure the missing
+variable privately in the existing server environment and restart only after
+approval. The provider must support OpenAI-compatible tool calling. Check your
+provider's current free quota and terms first. A provider-configured badge
+does not prove the key/model works: actual chat reports credential, model/tool
+or quota errors separately without returning provider response bodies or secrets.
+If the provider is not configured, the chat is disabled; there is no simulated
+AI reply. The model reads the latest stored discovery run, not live web search.
+
+Regression tests cover official API fixtures, source verification -> queue ->
+worker -> database persistence, and configured chat -> provider fixture ->
+stored user/assistant turn. Browser tests cover starter source verification,
+primary search and spoken AI reply using mocked API responses. Production
+authenticated search and chat must be smoke-tested after an approved release
+with the administrator's existing private configuration.
