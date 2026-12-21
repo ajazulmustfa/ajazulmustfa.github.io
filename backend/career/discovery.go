@@ -30,6 +30,7 @@ var numericID = regexp.MustCompile(`^[0-9]{1,20}$`)
 var rolePattern = regexp.MustCompile(`(?i)\b(engineer|developer|programmer|backend|back-end)\b`)
 var seniorPattern = regexp.MustCompile(`(?i)\b(senior|sr|staff|principal|lead|manager|director|head|architect|intern)\b`)
 var goPattern = regexp.MustCompile(`(?i:\bgolang\b)|\bGo\b`)
+var anyYearsPattern = regexp.MustCompile(`(?i)\b[0-9]{1,2}\s*(?:\+\s*)?(?:years?|yrs?|yoe)\b`)
 var yearsPattern = regexp.MustCompile(`(?i)\b([0-9]{1,2})(?:\s*[-–—]\s*([0-9]{1,2}))?\s*\+?\s*(?:years?|yrs?)(?:\s+of)?(?:\s+[a-z-]+){0,4}\s+experience\b`)
 
 func DefaultFilters() Filters { return Filters{MinYears: 2, MaxYears: 3, Hours: 72} }
@@ -162,16 +163,21 @@ func datePointer(t time.Time) *time.Time {
 	return &t
 }
 
+type ashbyLocation struct {
+	Location string `json:"location"`
+}
+
 func ashbyJobs(source Source, body []byte) ([]Job, error) {
 	var data struct {
 		Jobs []struct {
-			Title       string    `json:"title"`
-			Location    string    `json:"location"`
-			Workplace   string    `json:"workplaceType"`
-			Description string    `json:"descriptionPlain"`
-			Published   time.Time `json:"publishedAt"`
-			Listed      bool      `json:"isListed"`
-			Apply       string    `json:"applyUrl"`
+			Title              string          `json:"title"`
+			Location           string          `json:"location"`
+			SecondaryLocations []ashbyLocation `json:"secondaryLocations"`
+			Workplace          string          `json:"workplaceType"`
+			Description        string          `json:"descriptionPlain"`
+			Published          time.Time       `json:"publishedAt"`
+			Listed             bool            `json:"isListed"`
+			Apply              string          `json:"applyUrl"`
 		} `json:"jobs"`
 	}
 	if json.Unmarshal(body, &data) != nil || data.Jobs == nil {
@@ -182,7 +188,13 @@ func ashbyJobs(source Source, body []byte) ([]Job, error) {
 		if !p.Listed {
 			continue
 		}
-		jobs = append(jobs, Job{Title: p.Title, Location: p.Location, Workplace: p.Workplace, Description: p.Description, Date: datePointer(p.Published), DateKind: "published or republished", ApplyURL: p.Apply})
+		locations := []string{p.Location}
+		for _, secondary := range p.SecondaryLocations {
+			if secondary.Location != "" {
+				locations = append(locations, secondary.Location)
+			}
+		}
+		jobs = append(jobs, Job{Title: p.Title, Location: strings.Join(locations, "; "), Workplace: p.Workplace, Description: p.Description, Date: datePointer(p.Published), DateKind: "published or republished", ApplyURL: p.Apply})
 	}
 	return jobs, nil
 }
@@ -297,7 +309,11 @@ func filterJob(job Job, source Source, f Filters, now time.Time) (Job, bool) {
 	}
 	job.Experience = experienceMatch(job.Description, f)
 	if job.Experience == "" {
-		return Job{}, false
+		// Unknown experience is opt-in, never a way to bypass explicit incompatible years.
+		if !f.IncludeUnknownExperience || anyYearsPattern.MatchString(job.Description) {
+			return Job{}, false
+		}
+		job.Experience = "Years not stated in recognised format — verify eligibility"
 	}
 	job.Company, job.Provider = source.Company, source.Provider
 	job.Title = boundedText(job.Title, 250)
