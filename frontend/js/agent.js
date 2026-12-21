@@ -210,7 +210,7 @@ function renderDashboard(user, data) {
   if (data.phase >= 3) {
     document.getElementById("nav-sources").hidden = false;
     document.getElementById("nav-resume").hidden = false;
-    openCareer(tokenProvider, navigateTo.bind(null,"agent-view"));
+    openCareer(tokenProvider, navigateTo.bind(null,"agent-view"), navigateTo.bind(null,"sources-view"));
   }
   restoreView();
   document.getElementById("dashboard-title").focus();
