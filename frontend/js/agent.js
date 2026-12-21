@@ -112,6 +112,7 @@ function bindNavigation() {
 }
 
 function showStatus(message) {
+  document.getElementById("restore-screen").hidden = true;
   status.textContent = message;
   status.hidden = !message;
 }
@@ -317,15 +318,16 @@ async function getSessionToken(version) {
 }
 
 async function verifySession(token, version) {
-  const user = await api.identity(token);
+  // Both requests independently validate the bearer token on the server.
+  // Start together to avoid paying two sequential network round trips.
+  const [user, data] = await Promise.all([api.identity(token), api.dashboard(token)]);
   if (version !== sessionVersion) return null;
   if (user.role !== "admin") {
     const error = new Error("Administrator access required.");
     error.status = 403;
     throw error;
   }
-  const data = await api.dashboard(token);
-  if (version !== sessionVersion) return null;
+
   return { user, data };
 }
 
@@ -363,7 +365,8 @@ async function restoreSession() {
   if (!session) return;
   loginButton.disabled = true;
   loginPanel.hidden = true;
-  showStatus("Restoring session…");
+  showStatus("");
+  document.getElementById("restore-screen").hidden = false;
   const version = ++sessionVersion;
   try {
     // Delay scheduling until verification so a reload and timer cannot race.
@@ -421,4 +424,5 @@ window.addEventListener("pagehide", leavePage);
 window.addEventListener("pageshow", restorePage);
 clearSession(api.agentAPIAvailable ? "" : "AI Agent unavailable until a secure backend API is configured.", true);
 restoreSession();
+
 

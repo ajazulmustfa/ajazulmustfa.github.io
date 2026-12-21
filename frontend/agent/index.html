@@ -17,6 +17,11 @@
 </head>
 <body>
   <main>
+    <section id="restore-screen" class="restore-screen" hidden role="status" aria-live="polite">
+      <div class="restore-orbit" aria-hidden="true"></div>
+      <span class="brand">id7m<span>.</span></span>
+      <p>Restoring secure workspace…</p>
+    </section>
     <noscript>JavaScript is required to access the private agent.</noscript>
     <section id="login-panel" hidden class="login panel" aria-labelledby="login-title">
       <div class="login-visual" aria-hidden="true">
@@ -27,7 +32,8 @@
           <p class="visual-description">Discover Go opportunities, shortlist roles and track applications in one workspace.</p>
         </div>
         <div class="mascot-stage">
-          <img class="login-avatar" src="../assets/id7m-avatar.webp" alt="" width="800" height="800">
+          <img id="login-avatar-fallback" class="login-avatar" src="../assets/ally-preview.webp" alt="" width="600" height="600">
+          <canvas id="login-human-avatar" class="human-avatar login-human-avatar" aria-hidden="true" hidden></canvas>
         </div>
       </div>
       <div class="login-content">
@@ -43,6 +49,7 @@
         <button id="login-button" type="submit" disabled>Sign in</button>
       </form>
       <a href="../" class="back">← Back to portfolio</a>
+      <p class="avatar-credit">Avatar: <a href="https://sketchfab.com/3d-models/ally-pretty-beautiful-face-head-model-with-hair-b579aa8891654634bb990108009808b8" target="_blank" rel="noopener noreferrer">Ally by skullvez</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY</a> (adapted)</p>
       </div>
     </section>
     <p id="status" class="status" role="status" aria-live="polite">Checking API configuration…</p>
@@ -93,12 +100,12 @@
         <div class="workspace-content">
           <section id="agent-view" aria-labelledby="agent-heading">
             <div class="intro">
-              <div><p class="eyebrow">Your career workspace</p><h2 id="agent-heading" tabindex="-1">AI command center.</h2><p class="muted">Talk to ID7M or manage your next career move.</p></div>
+              <div><p class="eyebrow">Your career workspace</p><h2 id="agent-heading" tabindex="-1">AI workspace</h2><p class="muted">Talk to ID7M or manage your next career move.</p></div>
               <span class="state-pill"><span class="state-dot"></span> Automation: <strong id="automation"></strong></span>
             </div>
             <section class="panel voice-console" id="voice-console" aria-labelledby="voice-title" data-voice-state="idle">
               <div class="portrait-stage">
-                <img class="ai-portrait" id="avatar-fallback" src="../assets/id7m-avatar.webp" alt="ID7M's fictional female AI avatar" width="800" height="800">
+                <img class="ai-portrait" id="avatar-fallback" src="../assets/ally-preview.webp" alt="Ally, ID7M’s human-like 3D avatar" width="600" height="600">
                 <canvas id="human-avatar" class="human-avatar" aria-label="Animated three-dimensional ID7M avatar" hidden></canvas>
                 <div class="portrait-frame" aria-hidden="true"></div>
                 <div class="voice-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -106,7 +113,7 @@
               <div class="voice-controls">
                 <div class="voice-identity">
                   <p class="eyebrow">Your AI career assistant</p>
-                  <h3 id="voice-title">Meet ID7M.</h3>
+                  <h3 id="voice-title">Talk to ID7M</h3>
                   <p class="muted">Ask about Go roles, or say “open saved jobs”.</p>
                 </div>
                 <div class="voice-actions">
@@ -128,13 +135,14 @@
                 </div>
                 <p class="voice-status" id="voice-status" role="status" aria-live="polite">Voice is ready when supported by your browser.</p>
                 <p class="avatar-render-status muted" id="avatar-render-status" role="status">3D avatar loads on supported devices. Browser voice lip-sync is approximate.</p>
+                <p class="avatar-credit">Avatar: <a href="https://sketchfab.com/3d-models/ally-pretty-beautiful-face-head-model-with-hair-b579aa8891654634bb990108009808b8" target="_blank" rel="noopener noreferrer">Ally by skullvez</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY</a> (adapted)</p>
                 <p class="voice-privacy muted">Mic access is optional. Your browser may process audio and spoken replies through its speech service. Nothing is submitted to the AI until you press Send.</p>
               </div>
             </section>
             <div class="agent-grid">
               <section class="panel chat-panel" aria-labelledby="chat-title">
                 <header class="panel-header">
-                  <img class="agent-mark portrait-avatar" src="../assets/id7m-avatar.webp" alt="" width="40" height="40">
+                  <img class="agent-mark portrait-avatar" src="../assets/ally-preview.webp" alt="" width="40" height="40">
                   <div><h3 id="chat-title">ID7M Assistant</h3><p class="muted">Career agent</p></div>
                   <span id="chat-state" class="tag">AI not connected</span>
                 </header>
@@ -165,10 +173,10 @@
                 <div class="phase-line"><span class="muted">Development phase</span><strong id="phase"></strong></div>
               </section>
             </div>
-            <section class="modules-section" aria-labelledby="modules-title">
-              <h3 id="modules-title">Agent capabilities</h3>
+            <details class="modules-section">
+              <summary id="modules-title">Agent capabilities</summary>
               <div id="modules" class="modules"></div>
-            </section>
+            </details>
           </section>
 
           <div id="job-finder" hidden>
@@ -243,5 +251,6 @@
   </main>
 </body>
 </html>
+
 
 
