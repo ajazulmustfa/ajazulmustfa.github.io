@@ -132,8 +132,14 @@ function installVoiceMocks() {
 }
 
 async function testVoiceConsole(page) {
-  await page.locator(".ai-portrait").waitFor();
-  assert.equal(await page.locator(".ai-portrait").evaluate(function loaded(node) { return node.complete && node.naturalWidth > 0; }),true);
+  await page.waitForFunction(function avatarLoaded() {
+    const status=document.getElementById("avatar-render-status").textContent;
+    return status.includes("active")||status.includes("unavailable");
+  });
+  const canvas=page.locator("#human-avatar");
+  const fallback=page.locator("#avatar-fallback");
+  assert.equal(await canvas.isVisible() || await fallback.isVisible(),true);
+  if(await canvas.isVisible()) assert.equal(await canvas.evaluate(function modelReady(node){return node.width>1&&node.height>1;}),true);
   await page.locator("#voice-test").click();
   assert.equal(await page.locator("#voice-console").getAttribute("data-voice-state"),"speaking");
   assert.equal(await page.evaluate(function locale(){return window.mockUtterance.lang;}),"hi-IN");
@@ -320,4 +326,5 @@ function fail(error) {
 }
 
 run().catch(fail);
+
 

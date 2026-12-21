@@ -12,6 +12,7 @@ function accessible() {
 }
 function state(value) {
   el("voice-console").dataset.voiceState = value;
+  if (value !== "speaking") el("voice-console").dataset.avatarViseme = "rest";
   el("voice-mic").setAttribute("aria-pressed", String(value === "listening"));
   el("voice-mic-label").textContent = value === "listening" ? "Stop listening" : "Start listening";
   el("voice-read-label").textContent = value === "speaking" ? "Stop speaking" : "Read last reply";
@@ -137,6 +138,18 @@ function chooseVoice(lang) {
   // The browser does not expose voice gender consistently; prefer known female voice names if present.
   return candidates.find(function prefer(voice) { return /female|neerja|heera|zira|samantha/i.test(voice.name); }) || candidates.find(function local(voice) { return voice.localService; }) || candidates[0];
 }
+// Browser speech has word boundaries, not guaranteed phoneme timings.
+export function avatarViseme(word) {
+  const value = String(word).toLowerCase();
+  if (/[mmbpमबप]/u.test(value.charAt(0))) return "closed";
+  if (/[oouओऔउऊोौुू]/u.test(value)) return "round";
+  if (/[iieऐईइएीिेै]/u.test(value)) return "wide";
+  return "open";
+}
+function updateAvatarViseme(text, index = 0) {
+  const word = text.slice(index).trim().split(/\s+/u)[0] || "";
+  el("voice-console").dataset.avatarViseme = avatarViseme(word);
+}
 function speak(text) {
   if (!canSpeak || !accessible() || !text) return;
   stopVoice();
@@ -149,7 +162,10 @@ function speak(text) {
   active.rate = .95;
   active.onstart = function onStart() {
     if (utterance !== active) return;
-    state("speaking"); status("Speaking…");
+    state("speaking"); updateAvatarViseme(text); status("Speaking…");
+  };
+  active.onboundary = function onBoundary(event) {
+    if (utterance === active && Number.isFinite(event.charIndex)) updateAvatarViseme(text, event.charIndex);
   };
   active.onend = function onEnd() {
     if (utterance !== active) return;
@@ -188,3 +204,4 @@ el("voice-read").addEventListener("click",readLastReply);
 document.addEventListener("visibilitychange",stopWhenHidden);
 window.addEventListener("pagehide",stopVoice);
 resetVoice();
+
