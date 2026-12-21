@@ -11,6 +11,8 @@ const loginButton = document.getElementById("login-button");
 const logoutButton = document.getElementById("logout-button");
 const status = document.getElementById("status");
 
+const sessionStorageKey = "id7m.admin.session.v1";
+const maxSessionMilliseconds = 15 * 60 * 1000;
 let accessToken = "";
 let expiryTimer;
 let sessionVersion = 0;
@@ -97,8 +99,39 @@ function showStatus(message) {
   status.hidden = !message;
 }
 
-function clearSession(message) {
+// Keep only an already verified, short-lived bearer token in this tab's storage.
+// Storage can be unavailable in privacy-restricted browsers; sign-in still works.
+function forgetStoredSession() {
+  try { window.sessionStorage.removeItem(sessionStorageKey); } catch { /* optional storage */ }
+}
+
+function rememberSession(token, expiresAt) {
+  try {
+    window.sessionStorage.setItem(sessionStorageKey, JSON.stringify({ token, expiresAt }));
+  } catch { /* page-memory session continues */ }
+}
+
+function readStoredSession() {
+  try {
+    const raw = window.sessionStorage.getItem(sessionStorageKey);
+    if (!raw) return null;
+    const session = JSON.parse(raw);
+    if (!session || typeof session.token !== "string" || !session.token ||
+        session.token.length > 4096 || !Number.isFinite(session.expiresAt) ||
+        session.expiresAt <= Date.now() || session.expiresAt > Date.now() + maxSessionMilliseconds) {
+      forgetStoredSession();
+      return null;
+    }
+    return session;
+  } catch {
+    forgetStoredSession();
+    return null;
+  }
+}
+
+function clearSession(message, preserveStoredSession = false) {
   sessionVersion++;
+  if (!preserveStoredSession) forgetStoredSession();
   clearJobFinder();
   clearCareer();
   document.getElementById("nav-sources").hidden = true;
@@ -164,18 +197,25 @@ function createModuleCard(item) {
   return card;
 }
 
-function startSession(session, startedAt) {
-  if (!session.access_token || !Number.isFinite(session.expires_in) || session.expires_in <= 0) {
-    throw new Error("Invalid session response.");
-  }
-  accessToken = session.access_token;
-  const remaining = Math.min(session.expires_in, 900) * 1000 - (Date.now() - startedAt);
+function startSession(token, expiresAt) {
+  const remaining = expiresAt - Date.now();
   if (remaining <= 0) {
     expireSession();
     return false;
   }
+  accessToken = token;
+  clearTimeout(expiryTimer);
   expiryTimer = setTimeout(expireSession, remaining);
   return true;
+}
+
+async function verifySession(token, version) {
+  const user = await api.identity(token);
+  if (version !== sessionVersion) return null;
+  if (user.role !== "admin") throw new Error("Administrator access required.");
+  const data = await api.dashboard(token);
+  if (version !== sessionVersion) return null;
+  return { user, data };
 }
 
 async function signIn(event) {
@@ -190,16 +230,42 @@ async function signIn(event) {
   try {
     const session = await api.login(email.value, enteredPassword);
     if (version !== sessionVersion) return;
-    if (!startSession(session, startedAt)) return;
-    const user = await api.identity(accessToken);
-    if (version !== sessionVersion) return;
-    if (user.role !== "admin") throw new Error("Administrator access required.");
-    const data = await api.dashboard(accessToken);
-    if (version !== sessionVersion) return;
+    if (typeof session.access_token !== "string" || !session.access_token || session.access_token.length > 4096 ||
+        !Number.isFinite(session.expires_in) || session.expires_in <= 0) {
+      throw new Error("Invalid session response.");
+    }
+    const expiresAt = startedAt + Math.min(session.expires_in * 1000, maxSessionMilliseconds);
+    if (!startSession(session.access_token, expiresAt)) return;
+    const verified = await verifySession(session.access_token, version);
+    if (!verified) return;
+    if (Date.now() >= expiresAt) { expireSession(); return; }
+    rememberSession(session.access_token, expiresAt);
     form.reset();
-    renderDashboard(user, data);
+    renderDashboard(verified.user, verified.data);
   } catch (error) {
     if (version === sessionVersion) clearSession(error.message || "Unable to sign in.");
+  }
+}
+
+async function restoreSession() {
+  if (!api.agentAPIAvailable) {
+    forgetStoredSession();
+    return;
+  }
+  const session = readStoredSession();
+  if (!session) return;
+  loginButton.disabled = true;
+  showStatus("Restoring session…");
+  const version = ++sessionVersion;
+  try {
+    if (!startSession(session.token, session.expiresAt)) return;
+    const verified = await verifySession(session.token, version);
+    if (!verified) return;
+    if (Date.now() >= session.expiresAt) { expireSession(); return; }
+    form.reset();
+    renderDashboard(verified.user, verified.data);
+  } catch (error) {
+    if (version === sessionVersion) clearSession(error.message || "Unable to restore session.");
   }
 }
 
@@ -222,11 +288,15 @@ async function signOut() {
 }
 
 function leavePage() {
-  clearSession("");
+  // Hide private data on navigation, including the back/forward cache.
+  // Retain the previously verified token for a same-tab reload only.
+  clearSession("", true);
 }
 
 function restorePage(event) {
-  if (event.persisted) clearSession("Please sign in again.");
+  if (!event.persisted) return;
+  clearSession("", true);
+  return restoreSession();
 }
 
 bindNavigation();
@@ -234,4 +304,5 @@ form.addEventListener("submit", signIn);
 logoutButton.addEventListener("click", signOut);
 window.addEventListener("pagehide", leavePage);
 window.addEventListener("pageshow", restorePage);
-clearSession(api.agentAPIAvailable ? "" : "AI Agent unavailable until a secure backend API is configured.");
+clearSession(api.agentAPIAvailable ? "" : "AI Agent unavailable until a secure backend API is configured.", true);
+restoreSession();

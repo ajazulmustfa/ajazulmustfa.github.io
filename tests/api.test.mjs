@@ -155,10 +155,18 @@ test("agent UI reveals dashboard only after an admin response and clears it on l
     return elements.get(id);
   }
   globalThis.document = { getElementById: element, createElement() { return new AgentElement(); } };
+  const tabStorage = new Map();
+  const pageEvents = {};
+  const sessionKey = "id7m.admin.session.v1";
   globalThis.window = {
     PORTFOLIO_API_BASE: "/api/v1",
     location: { protocol: "http:", hostname: "localhost" },
-    addEventListener() {},
+    sessionStorage: {
+      getItem(key) { return tabStorage.get(key) || null; },
+      setItem(key, value) { tabStorage.set(key, value); },
+      removeItem(key) { tabStorage.delete(key); },
+    },
+    addEventListener(name, handler) { pageEvents[name] = handler; },
   };
   let allowAdmin = false;
   let expiresIn = 0;
@@ -205,6 +213,7 @@ test("agent UI reveals dashboard only after an admin response and clears it on l
   await submit(event);
   assert.equal(element("dashboard").hidden, true);
   assert.equal(element("status").textContent, "Access denied.");
+  assert.equal(tabStorage.has(sessionKey), false);
   allowAdmin = true;
   await submit(event);
   assert.equal(element("dashboard").hidden, false);
@@ -220,7 +229,23 @@ test("agent UI reveals dashboard only after an admin response and clears it on l
   element("sidebar-toggle").events.click();
   assert.equal(element("sidebar-toggle").attributes["aria-expanded"], "false");
   assert.equal(element("dashboard").attributes["data-collapsed"], "true");
+  const storedSession = JSON.parse(tabStorage.get(sessionKey));
+  assert.equal(storedSession.token, "test-token");
+  assert.ok(storedSession.expiresAt > Date.now());
+  assert.ok(storedSession.expiresAt <= Date.now() + 900000);
+  assert.deepEqual(Object.keys(storedSession).sort(), ["expiresAt", "token"]);
+  // Back/forward restoration and reload must not show cached private data or
+  // resend passwords. The original expiration remains unchanged.
+  pageEvents.pagehide();
+  assert.equal(element("dashboard").hidden, true);
+  assert.equal(element("identity").textContent, "");
+  const beforeRestore = calls.length;
+  await pageEvents.pageshow({ persisted: true });
+  assert.equal(element("dashboard").hidden, false);
+  assert.deepEqual(calls.slice(beforeRestore), ["/api/v1/auth/me", "/api/v1/admin/agent"]);
+  assert.deepEqual(JSON.parse(tabStorage.get(sessionKey)), storedSession);
   await element("logout-button").events.click();
+  assert.equal(tabStorage.has(sessionKey), false);
   assert.equal(element("dashboard").hidden, true);
   assert.equal(element("identity").textContent, "");
   assert.equal(element("modules").children.length, 0);
@@ -256,6 +281,24 @@ test("agent UI reveals dashboard only after an admin response and clears it on l
   await element("logout-button").events.click();
   assert.equal(element("activity-list").children.length, 0);
   assert.equal(element("job-results").children.length, 0);
+  assert.equal(tabStorage.has(sessionKey), false);
+
+  // Expired/malformed browser state never triggers a protected request.
+  for (const raw of ["not-json", JSON.stringify({token:"test-token",expiresAt:Date.now()-1})]) {
+    tabStorage.set(sessionKey, raw);
+    const count = calls.length;
+    await pageEvents.pageshow({ persisted: true });
+    assert.equal(element("dashboard").hidden, true);
+    assert.equal(tabStorage.has(sessionKey), false);
+    assert.equal(calls.length, count);
+  }
+  // A server rejection on restoration must clear the token and hide data.
+  tabStorage.set(sessionKey, JSON.stringify({token:"test-token",expiresAt:Date.now()+60000}));
+  allowAdmin = false;
+  await pageEvents.pageshow({ persisted: true });
+  assert.equal(element("dashboard").hidden, true);
+  assert.equal(tabStorage.has(sessionKey), false);
+  assert.equal(element("status").textContent, "Access denied.");
 });
 
 test("portfolio header links to the existing agent sign-in page", async function testAgentNavigation() {
