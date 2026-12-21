@@ -13,6 +13,8 @@ let saved = [];
 let phase = 2;
 let resume = "";
 let messages = [];
+let releaseIdentity = null;
+let identityGate = null;
 const advancedJob = { ...sample, id: 11, provider:"ashby", date:sample.publishedAt,dateKind:"published or republished" };
 const careerState = {sources:[],runs:[],jobs:[],applications:[],aiAvailable:true,pdfAvailable:false,workerEnabled:true,
   settings:{enabled:false,intervalHours:24,filters:{location:"",workplace:"",minYears:2,maxYears:3,hours:72,includeUnknownDate:false}}};
@@ -55,7 +57,10 @@ async function mockAPI(route) {
   }
   let json;
   if (path.endsWith("/login")) json = { access_token: "test-token", expires_in: 900 };
-  else if (path.endsWith("/me")) json = { email: "admin@example.test", role: "admin" };
+  else if (path.endsWith("/me")) {
+    if(identityGate)await identityGate;
+    json = { email: "admin@example.test", role: "admin" };
+  }
   else if (path.endsWith("/agent")) {
     json = { phase, automation: "disabled", modules: [
       { name: "Job finder", status: "available" },
@@ -101,13 +106,15 @@ function noHorizontalOverflow() {
 
 async function testLoginDesign(page) {
   const portrait = page.locator("#login-panel .login-avatar");
-  await portrait.waitFor({ state:"visible" });
+  const animated = page.locator("#login-human-avatar");
+  await page.waitForFunction(function portraitLoaded(){return document.getElementById("login-avatar-fallback").naturalWidth>0;});
+  assert.equal(await portrait.isVisible() || await animated.isVisible(),true);
   assert.equal(await portrait.evaluate(function loaded(node) { return node.complete && node.naturalWidth > 0; }),true);
   assert.equal(await page.evaluate(noHorizontalOverflow),true);
   await page.screenshot({path:"agent-previews/login-desktop.png",fullPage:true});
   await page.setViewportSize({width:390,height:844});
   assert.equal(await page.evaluate(noHorizontalOverflow),true);
-  assert.equal(await portrait.isVisible(),true);
+  assert.equal(await portrait.isVisible() || await animated.isVisible(),true);
   assert.equal(await page.locator("#login-button").isVisible(),true);
   await page.screenshot({path:"agent-previews/login-mobile.png",fullPage:true});
   await page.setViewportSize({width:1440,height:1000});
@@ -191,7 +198,17 @@ async function testDashboard(page) {
   const expiresAt = await page.evaluate(function readExpiry() {
     return JSON.parse(sessionStorage.getItem("id7m.admin.session.v1")).expiresAt;
   });
-  await page.reload();
+  identityGate = new Promise(function hold(resolve){releaseIdentity=resolve;});
+  const dashboardRequest=page.waitForRequest(function dashboardRoute(request){return new URL(request.url()).pathname.endsWith("/admin/agent");});
+  try {
+    await page.reload({waitUntil:"domcontentloaded"});
+    // Dashboard request must begin while /auth/me is still deliberately blocked.
+    await dashboardRequest;
+    assert.equal(await page.locator("#dashboard").isVisible(),false);
+    assert.equal(await page.locator("#restore-screen").isVisible(),true);
+  } finally {
+    releaseIdentity();identityGate=null;releaseIdentity=null;
+  }
   await page.locator("#dashboard").waitFor({state:"visible"});
   await page.locator("#applications-view").waitFor({state:"visible"});
   assert.equal(await page.evaluate(function readExpiry() {
@@ -203,6 +220,12 @@ async function testDashboard(page) {
   await page.getByText("Saved jobs loaded: 0.").waitFor();
   assert.equal(await page.locator("#agent-prompt").isDisabled(), true);
   assert.equal(await page.evaluate(noHorizontalOverflow), true);
+  for(const viewport of [{width:1440,height:900},{width:1280,height:720}]){
+    await page.setViewportSize(viewport);
+    assert.equal(await page.evaluate(function fits(){return document.documentElement.scrollHeight<=innerHeight+2;}),true);
+    assert.equal(await page.locator("#human-avatar").isVisible() || await page.locator("#avatar-fallback").isVisible(),true);
+  }
+  await page.setViewportSize({width:1440,height:1000});
   await page.screenshot({ path: "agent-previews/desktop.png", fullPage: true });
   await page.locator("#sidebar-toggle").click();
   assert.equal(await page.locator("#sidebar-toggle").getAttribute("aria-expanded"), "false");
@@ -326,5 +349,6 @@ function fail(error) {
 }
 
 run().catch(fail);
+
 
 

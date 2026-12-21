@@ -17,6 +17,11 @@
 </head>
 <body>
   <main>
+    <section id="restore-screen" class="restore-screen" hidden role="status" aria-live="polite">
+      <div class="restore-orbit" aria-hidden="true"></div>
+      <span class="brand">id7m<span>.</span></span>
+      <p>Restoring secure workspace…</p>
+    </section>
     <noscript>JavaScript is required to access the private agent.</noscript>
     <section id="login-panel" hidden class="login panel" aria-labelledby="login-title">
       <div class="login-visual" aria-hidden="true">
@@ -27,7 +32,8 @@
           <p class="visual-description">Discover Go opportunities, shortlist roles and track applications in one workspace.</p>
         </div>
         <div class="mascot-stage">
-          <img class="login-avatar" src="../assets/ally-preview.webp" alt="" width="600" height="600">
+          <img id="login-avatar-fallback" class="login-avatar" src="../assets/ally-preview.webp" alt="" width="600" height="600">
+          <canvas id="login-human-avatar" class="human-avatar login-human-avatar" aria-hidden="true" hidden></canvas>
         </div>
       </div>
       <div class="login-content">
@@ -167,10 +173,10 @@
                 <div class="phase-line"><span class="muted">Development phase</span><strong id="phase"></strong></div>
               </section>
             </div>
-            <section class="modules-section" aria-labelledby="modules-title">
-              <h3 id="modules-title">Agent capabilities</h3>
+            <details class="modules-section">
+              <summary id="modules-title">Agent capabilities</summary>
               <div id="modules" class="modules"></div>
-            </section>
+            </details>
           </section>
 
           <div id="job-finder" hidden>

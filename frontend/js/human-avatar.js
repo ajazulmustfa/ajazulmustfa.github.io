@@ -1,10 +1,22 @@
 // Self-contained WebGL2 renderer for the licensed Ally face (no external JS or GPU server).
-const canvas = document.getElementById("human-avatar");
-const fallback = document.getElementById("avatar-fallback");
-const panel = document.getElementById("voice-console");
-const renderStatus = document.getElementById("avatar-render-status");
+
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const source = new URL("../assets/ally-head.bin.gz",import.meta.url);
+let modelPromise, imagePromise;
+function sharedModel(){
+  if(!modelPromise)modelPromise=readModel();
+  return modelPromise;
+}
+function sharedTextureImage(){
+  if(!imagePromise)imagePromise=decodeTextureImage();
+  return imagePromise;
+}
+async function decodeTextureImage(){
+  const image=new Image();
+  image.src=new URL("../assets/ally-texture.webp",import.meta.url).href;
+  await image.decode();
+  return image;
+}
 
 const shapeNames=["AA","EE","IH","OH","OU","pp","EyeBlink_L","EyeBlink_R","smile"];
 const vertexSource = `#version 300 es
@@ -80,7 +92,7 @@ function meshBuffer(gl,p,info) {
   return {vao,count:info.indices.length};
 }
 async function readModel() {
-  const response=await fetch(source,{credentials:"same-origin"});
+  const response=await fetch(source,{credentials:"same-origin",cache:"force-cache"});
   if(!response.ok)throw new Error("3D model unavailable.");
   const bytes=await response.arrayBuffer();
   if(bytes.byteLength>=4&&new DataView(bytes).getUint32(0)===0x414c4c59)return decodeMesh(bytes);
@@ -88,9 +100,7 @@ async function readModel() {
   return decodeMesh(await new Response(decompressed).arrayBuffer());
 }
 async function loadTexture(gl){
-  const image=new Image();
-  image.src=new URL("../assets/ally-texture.webp",import.meta.url).href;
-  await image.decode();
+  const image=await sharedTextureImage();
   const texture=gl.createTexture();
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D,texture);
@@ -141,22 +151,23 @@ export function motionAt(seconds,state,viseme,reduceMotion=false) {
   return {weights,yaw:reduceMotion?0:Math.sin(seconds*.66)*(listening?.085:.055),
     pitch:reduceMotion?0:Math.sin(seconds*.92)*(speaking?.022:.012)};
 }
-function showFallback() {
+function showFallback(canvas,fallback,renderStatus) {
   canvas.hidden=true;fallback.hidden=false;
-  renderStatus.textContent="3D rendering is unavailable on this browser. Voice controls still work.";
+  if(renderStatus)renderStatus.textContent="3D rendering is unavailable on this browser. Voice controls still work.";
 }
-async function initialize() {
+async function initialize(canvas,fallback,panel,renderStatus,containers) {
   if(!canvas || !fallback) return;
   const gl=canvas.getContext("webgl2",{alpha:true,antialias:true,premultipliedAlpha:false});
-  if(!gl || typeof DecompressionStream==="undefined") {showFallback();return;}
-  const data=await readModel();
+  function fallbackView(){showFallback(canvas,fallback,renderStatus);}
+  if(!gl || typeof DecompressionStream==="undefined") {fallbackView();return;}
+  const data=await sharedModel();
   const p=program(gl);
   const mesh=meshBuffer(gl,p,data);
   await loadTexture(gl);
   const uniforms=Object.fromEntries(["uAspect","uHead","uWeights[0]","uTexture"].map(function location(name){return [name,gl.getUniformLocation(p,name)];}));
   gl.useProgram(p);gl.uniform1i(uniforms.uTexture,0);gl.enable(gl.DEPTH_TEST);gl.clearColor(0,0,0,0);
   let frame=0,visible=false,failed=false;
-  function shouldDraw(){return visible&&!document.hidden&&!document.getElementById("dashboard").hidden&&!document.getElementById("agent-view").hidden&&!failed;}
+  function shouldDraw(){return visible&&!document.hidden&&containers.every(function shown(node){return !node.hidden;})&&!failed;}
   function draw(now) {
     frame=0;if(!shouldDraw())return;
     const bounds=canvas.getBoundingClientRect();
@@ -164,42 +175,45 @@ async function initialize() {
     const w=Math.max(1,Math.round(bounds.width*ratio)),h=Math.max(1,Math.round(bounds.height*ratio));
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
     gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-    const m=motionAt(now/1000,panel.dataset.voiceState,panel.dataset.avatarViseme,reduced.matches);
+    const m=motionAt(now/1000,panel?.dataset.voiceState,panel?.dataset.avatarViseme,reduced.matches);
     gl.uniform1f(uniforms.uAspect,w/h);
     gl.uniform2f(uniforms.uHead,m.yaw,m.pitch);
     gl.uniform1fv(uniforms["uWeights[0]"],m.weights);
     gl.bindVertexArray(mesh.vao);
     gl.drawElements(gl.TRIANGLES,mesh.count,gl.UNSIGNED_SHORT,0);
     gl.bindVertexArray(null);
-    if(!reduced.matches||panel.dataset.voiceState==="speaking")frame=requestAnimationFrame(draw);
+    if(!reduced.matches||panel?.dataset.voiceState==="speaking")frame=requestAnimationFrame(draw);
   }
   function wake(){
     if(shouldDraw()&&!frame)frame=requestAnimationFrame(draw);
     else if(!shouldDraw()&&frame){cancelAnimationFrame(frame);frame=0;}
   }
-  canvas.addEventListener("webglcontextlost",function contextLost(event){event.preventDefault();failed=true;wake();showFallback();});
+  canvas.addEventListener("webglcontextlost",function contextLost(event){event.preventDefault();failed=true;wake();fallbackView();});
   const observer=new IntersectionObserver(function onIntersection(entries){visible=entries[0].isIntersecting;wake();});
   const mutations=new MutationObserver(wake);
-  mutations.observe(panel,{attributes:true,attributeFilter:["data-voice-state","data-avatar-viseme"]});
-  mutations.observe(document.getElementById("dashboard"),{attributes:true,attributeFilter:["hidden"]});
-  mutations.observe(document.getElementById("agent-view"),{attributes:true,attributeFilter:["hidden"]});
+  if(panel)mutations.observe(panel,{attributes:true,attributeFilter:["data-voice-state","data-avatar-viseme"]});
+  for(const node of containers)mutations.observe(node,{attributes:true,attributeFilter:["hidden"]});
   document.addEventListener("visibilitychange",wake);
   reduced.addEventListener("change",wake);
   window.addEventListener("resize",wake);
   canvas.hidden=false;fallback.hidden=true;
-  renderStatus.textContent="Ally 3D avatar active · facial animation follows approximate browser voice timing.";
+  if(renderStatus)renderStatus.textContent="Ally 3D avatar active · facial animation follows approximate browser voice timing.";
   observer.observe(canvas);
 }
-function lazyInitialize(){
-  const dashboard=document.getElementById("dashboard"),agent=document.getElementById("agent-view");
+function lazyInitialize(canvasId,fallbackId,panelId,statusId,containerIds){
+  const canvas=document.getElementById(canvasId),fallback=document.getElementById(fallbackId);
+  if(!canvas||!fallback)return;
+  const panel=panelId?document.getElementById(panelId):null;
+  const status=statusId?document.getElementById(statusId):null;
+  const containers=containerIds.map(function getNode(id){return document.getElementById(id);});
   function start(){
-    if(dashboard.hidden||agent.hidden)return;
-    observer.disconnect();initialize().catch(showFallback);
+    if(containers.some(function hidden(node){return node.hidden;}))return;
+    observer.disconnect();
+    initialize(canvas,fallback,panel,status,containers).catch(function failed(){showFallback(canvas,fallback,status);});
   }
   const observer=new MutationObserver(start);
-  observer.observe(dashboard,{attributes:true,attributeFilter:["hidden"]});
-  observer.observe(agent,{attributes:true,attributeFilter:["hidden"]});
+  for(const node of containers)observer.observe(node,{attributes:true,attributeFilter:["hidden"]});
   start();
 }
-if(canvas)lazyInitialize();
-
+lazyInitialize("login-human-avatar","login-avatar-fallback",null,null,["login-panel"]);
+lazyInitialize("human-avatar","avatar-fallback","voice-console","avatar-render-status",["dashboard","agent-view"]);
