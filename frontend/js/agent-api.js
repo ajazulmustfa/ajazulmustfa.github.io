@@ -16,7 +16,7 @@ function validBase(base) {
 
 export const agentAPIAvailable = validBase(configuredBase);
 
-async function request(path, method, token, body, raw = false) {
+async function request(path, method, token, body, raw = false, options = {}) {
   if (!agentAPIAvailable) {
     throw new Error("A secure live API is required.");
   }
@@ -31,7 +31,7 @@ async function request(path, method, token, body, raw = false) {
     cache: "no-store",
     credentials: "omit",
     redirect: "error",
-    signal: AbortSignal.timeout(path === "/admin/career/messages" && method === "POST" ? 35000 : 15000),
+    signal: options.signal ? AbortSignal.any([options.signal,AbortSignal.timeout(options.timeout || 15000)]) : AbortSignal.timeout(options.timeout || (path === "/admin/career/messages" && method === "POST" ? 35000 : 15000)),
   });
   if (!response.ok) {
     const messages = {
@@ -53,6 +53,12 @@ async function request(path, method, token, body, raw = false) {
     const error = new Error(messages[response.status] || "Request failed. Please try again.");
     error.status = response.status;
     throw error;
+  }
+  if(options.video){
+    if(response.headers.get("Content-Type")?.split(";")[0] !== "video/mp4")throw new Error("Renderer did not return video.");
+    const blob=await response.blob();
+    if(!blob.size||blob.size>24*1024*1024)throw new Error("Invalid animation size.");
+    return blob;
   }
   return response.status === 204 ? null : response.json();
 }
@@ -116,4 +122,10 @@ export function careerPost(token,path,body) {
 }
 export function careerPDF(token,file) {
   return request("/admin/career/resume/pdf","POST",token,file,true);
+}
+
+
+export function avatarStatus(token) {return request("/admin/avatar/status","GET",token);}
+export function renderAvatar(token,text,language,signal) {
+  return request("/admin/avatar/render","POST",token,{text,language},false,{video:true,timeout:180000,signal});
 }

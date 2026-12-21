@@ -86,6 +86,7 @@ func registerAdminRoutes(api *gin.RouterGroup, auth *AuthService, pool *pgxpool.
 	admin.POST("/jobs/saved", jobs.Save)
 	admin.POST("/jobs/saved/remove", jobs.Remove)
 	handlers.RegisterCareer(admin, careerService)
+	registerAvatar(admin)
 }
 
 func routeNotFound(c *gin.Context) {
@@ -108,3 +109,4 @@ func (h *siteHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	h.files.ServeHTTP(w, r)
 }
+

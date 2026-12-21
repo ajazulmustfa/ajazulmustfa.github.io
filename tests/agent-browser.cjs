@@ -61,6 +61,7 @@ async function mockAPI(route) {
     if(identityGate)await identityGate;
     json = { email: "admin@example.test", role: "admin" };
   }
+  else if (path.endsWith("/avatar/status")) json = {configured:false};
   else if (path.endsWith("/agent")) {
     json = { phase, automation: "disabled", modules: [
       { name: "Job finder", status: "available" },
@@ -106,7 +107,7 @@ function noHorizontalOverflow() {
 
 async function testLoginDesign(page) {
   const portrait = page.locator("#login-panel .login-avatar");
-  const animated = page.locator("#login-human-avatar");
+  const animated = page.locator("#login-idle");
   await page.waitForFunction(function portraitLoaded(){return document.getElementById("login-avatar-fallback").naturalWidth>0;});
   assert.equal(await portrait.isVisible() || await animated.isVisible(),true);
   assert.equal(await portrait.evaluate(function loaded(node) { return node.complete && node.naturalWidth > 0; }),true);
@@ -149,12 +150,12 @@ function installVoiceMocks() {
 async function testVoiceConsole(page) {
   await page.waitForFunction(function avatarLoaded() {
     const status=document.getElementById("avatar-render-status").textContent;
-    return status.includes("active")||status.includes("unavailable");
+    return status.includes("unavailable");
   });
-  const canvas=page.locator("#human-avatar");
+  const canvas=page.locator("#agent-idle");
   const fallback=page.locator("#avatar-fallback");
   assert.equal(await canvas.isVisible() || await fallback.isVisible(),true);
-  if(await canvas.isVisible()) assert.equal(await canvas.evaluate(function modelReady(node){return node.width>1&&node.height>1;}),true);
+  assert.equal(await page.locator("#portrait-test").isDisabled(),true);
   await page.locator("#voice-test").click();
   assert.equal(await page.locator("#voice-console").getAttribute("data-voice-state"),"speaking");
   assert.equal(await page.evaluate(function locale(){return window.mockUtterance.lang;}),"hi-IN");
@@ -231,7 +232,7 @@ async function testDashboard(page) {
   for(const viewport of [{width:1440,height:900},{width:1280,height:720}]){
     await page.setViewportSize(viewport);
     assert.equal(await page.evaluate(function fits(){return document.documentElement.scrollHeight<=innerHeight+2;}),true);
-    assert.equal(await page.locator("#human-avatar").isVisible() || await page.locator("#avatar-fallback").isVisible(),true);
+    assert.equal(await page.locator("#agent-idle").isVisible() || await page.locator("#avatar-fallback").isVisible(),true);
   }
   await page.setViewportSize({width:1440,height:1000});
   await page.screenshot({ path: "agent-previews/desktop.png", fullPage: true });
@@ -357,6 +358,7 @@ function fail(error) {
 }
 
 run().catch(fail);
+
 
 
 
