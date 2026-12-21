@@ -1,6 +1,5 @@
 import hashlib
 import json
-import os
 import tempfile
 import unittest
 import zipfile
@@ -77,6 +76,9 @@ class DeployTests(unittest.TestCase):
         with self.assertRaises(deploy.DeployError):
             deploy.postgres_env(url.replace("ajazul_db", "wrong"))
 
+    def fake_backup(self, folder):
+        (folder / "database.dump").write_bytes(b"fixture dump")
+
     def test_success_and_rollback_keep_backup(self):
         for fail in (False, True):
             with tempfile.TemporaryDirectory() as folder:
@@ -89,7 +91,7 @@ class DeployTests(unittest.TestCase):
                 with (patch.object(deploy, "STATE_DIR", root),
                       patch.object(deploy, "STATE_FILE", root / "state.json"),
                       patch.object(deploy, "BINARY", prior),
-                      patch.object(deploy, "database_backup"),
+                      patch.object(deploy, "database_backup", side_effect=self.fake_backup),
                       patch.object(deploy, "command", return_value="active"),
                       patch.object(deploy, "healthy", return_value=True),
                       patch.object(deploy, "wait_for_health"),
@@ -122,6 +124,25 @@ class DeployTests(unittest.TestCase):
                     deploy.apply_release(RUN, candidate, dict(STATE))
                 self.assertEqual(prior.read_bytes(), b"old")
                 cmd.assert_not_called()
+
+    def test_interrupted_release_is_restored(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            live = root / "portfolio-api"
+            live.write_bytes(b"interrupted new binary")
+            backup = root / "backup-123-1"
+            backup.mkdir()
+            (backup / "previous-api").write_bytes(b"old binary")
+            state = dict(STATE, pending=backup.name, last_attempt=[5, 1])
+            with (patch.object(deploy, "STATE_DIR", root),
+                  patch.object(deploy, "STATE_FILE", root / "state.json"),
+                  patch.object(deploy, "BINARY", live),
+                  patch.object(deploy, "command"),
+                  patch.object(deploy, "wait_for_health")):
+                deploy.rollback(state)
+            self.assertEqual(live.read_bytes(), b"old binary")
+            self.assertNotIn("pending", state)
+            self.assertEqual(state["last_attempt"], [5, 1])
 
     def test_no_token_on_storage_redirect(self):
         self.assertIsNone(deploy.request("https://storage.example/zip").get_header("Authorization"))

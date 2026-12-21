@@ -177,7 +177,8 @@ binary cannot start, disable the timer and investigate the local journal.
 The pending state is retained for recovery. Backups are **not automatically
 deleted**; monitor free disk and remove old verified backup copies manually
 only after deciding they are no longer needed. New deployments refuse to begin
-if less than 512 MiB is available; large databases require more room. GitHub
+if less than 512 MiB is available. The logical dump is capped at 256 MiB to
+protect the small EC2 disk; larger databases require a reviewed backup plan. GitHub
 artifacts expire after seven days; expired/missing releases are not deployed.
 
 To pause production polling without interrupting an active deploy:

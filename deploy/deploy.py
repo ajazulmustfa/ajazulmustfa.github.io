@@ -1,8 +1,10 @@
 """Pull only approved master build artifacts. Run as the installed root service."""
+import fcntl
 import hashlib
 import json
 import os
 import re
+import resource
 import shutil
 import subprocess
 import tempfile
@@ -24,6 +26,7 @@ LOCAL = "http://127.0.0.1:7860"
 PUBLIC = "https://ajazul-api.duckdns.org"
 MAX_ARTIFACT = 64 * 1024 * 1024
 MAX_BINARY = 64 * 1024 * 1024
+MAX_DUMP = 256 * 1024 * 1024
 CA = "/etc/pki/tls/certs/ca-bundle.crt"
 BASE_ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C"}
 
@@ -41,11 +44,16 @@ def log(message):
     print(message, flush=True)
 
 
-def command(args, timeout=30, env=None):
+def limit_dump_size():
+    resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_DUMP, MAX_DUMP))
+
+
+def command(args, timeout=30, env=None, limit_file=False):
     try:
         result = subprocess.run(args, env=env or BASE_ENV, check=True,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                timeout=timeout, text=True)
+                                timeout=timeout, text=True,
+                                preexec_fn=limit_dump_size if limit_file else None)
         return result.stdout.strip()
     except (OSError, subprocess.SubprocessError):
         # Commands may have handled credentials: never print their output/errors.
@@ -210,7 +218,7 @@ def database_backup(folder):
             or app_env["PGPORT"] != env["PGPORT"]):
         raise DeployError("Backup connection must target the same database and Neon endpoint")
     dump = folder / "database.dump"
-    command(["pg_dump", "--format=custom", "--no-password", "--file", str(dump)], timeout=180, env=env)
+    command(["pg_dump", "--format=custom", "--no-password", "--file", str(dump)], timeout=180, env=env, limit_file=True)
     if not dump.is_file() or dump.stat().st_size == 0:
         raise DeployError("Database backup missing")
     command(["pg_restore", "--list", str(dump)], timeout=30)
@@ -269,18 +277,23 @@ def wait_for_health(new, public=True):
     raise DeployError("Service health check failed")
 
 
+def sync_path(path):
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def save_state(state):
     temporary = STATE_FILE.with_suffix(".tmp")
     with temporary.open("w") as file:
         json.dump(state, file)
         file.flush()
         os.fsync(file.fileno())
+    temporary.chmod(0o600)
     os.replace(temporary, STATE_FILE)
-    dirfd = os.open(STATE_DIR, os.O_RDONLY)
-    try:
-        os.fsync(dirfd)
-    finally:
-        os.close(dirfd)
+    sync_path(STATE_DIR)
 
 
 def switch_binary(source):
@@ -292,6 +305,7 @@ def switch_binary(source):
         os.fsync(dst.fileno())
     temporary.chmod(0o755)
     os.replace(temporary, BINARY)
+    sync_path(BINARY.parent)
 
 
 def rollback(state):
@@ -317,6 +331,9 @@ def apply_release(run, binary, state):
     folder.mkdir(mode=0o700)
     shutil.copy2(BINARY, folder / "previous-api")
     database_backup(folder)
+    sync_path(folder / "previous-api")
+    sync_path(folder / "database.dump")
+    sync_path(folder)
     state["pending"] = folder.name
     save_state(state)
     try:
@@ -346,8 +363,7 @@ def preflight():
             raise DeployError("Deployment directory or binary must be root-owned and not group/world writable")
 
 
-def main():
-    preflight()
+def deploy_once():
     if not STATE_FILE.is_file():
         raise DeployError("Initialize the deployment state as described in DEPLOY.md")
     if STATE_FILE.is_symlink() or STATE_FILE.stat().st_uid != 0 or STATE_FILE.stat().st_mode & 0o077:
@@ -369,6 +385,16 @@ def main():
         download_artifact(artifact, token, archive)
         binary = unpack_artifact(archive, folder, run["head_sha"])
         apply_release(run, binary, state)
+
+
+def main():
+    preflight()
+    with (STATE_DIR / "deploy.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise DeployError("Another deployment is already running") from None
+        deploy_once()
 
 
 if __name__ == "__main__":
