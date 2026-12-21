@@ -1,0 +1,88 @@
+name: Backend release
+on:
+  pull_request:
+    branches: [master]
+    paths: ['backend/**', 'deploy/**', '.github/workflows/backend-deploy.yml']
+  push:
+    branches: [master]
+    paths: ['backend/**', 'deploy/**', '.github/workflows/backend-deploy.yml']
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type DEPLOY to authorize this master revision'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: backend-release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    if: >-
+      github.event_name == 'pull_request' ||
+      (github.ref == 'refs/heads/master' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.confirm == 'DEPLOY') ||
+       (github.event_name == 'push' && vars.BACKEND_AUTO_DEPLOY == 'true')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: portfolio_test
+          POSTGRES_PASSWORD: ci_test_only
+          POSTGRES_DB: portfolio_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U portfolio_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: backend/go.mod
+          cache: false
+      - name: Test deployment helper
+        run: python3 -m unittest discover -s deploy -p 'test_*.py' -v
+      - name: Test backend
+        working-directory: backend
+        env:
+          TEST_DATABASE_URL: postgres://portfolio_test:ci_test_only@localhost:5432/portfolio_test?sslmode=disable
+        run: |
+          go mod verify
+          go test -mod=readonly -race ./...
+          go vet -mod=readonly ./...
+      - name: Build Linux x86-64 release
+        working-directory: backend
+        env:
+          GOOS: linux
+          GOARCH: amd64
+          CGO_ENABLED: '0'
+        run: |
+          mkdir -p ../dist
+          go build -mod=readonly -trimpath -ldflags="-s -w" -o ../dist/portfolio-api .
+          cd ../dist
+          sha256sum portfolio-api > SHA256SUMS
+          printf '%s\n' "$GITHUB_SHA" > COMMIT
+      - name: Publish authorized deployment artifact
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: portfolio-backend-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Save test build (never eligible for deployment)
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: portfolio-backend-preview
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
