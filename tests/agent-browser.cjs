@@ -99,6 +99,50 @@ function noHorizontalOverflow() {
   return document.documentElement.scrollWidth <= innerWidth;
 }
 
+async function testPasswordControls(page) {
+  const calls = [];
+  async function passwordRoutes(route) {
+    const path = new URL(route.request().url()).pathname;
+    assert.ok(path.includes("/auth/password/"));
+    calls.push({path,body:route.request().postDataJSON()});
+    await route.fulfill({status:204});
+  }
+  await page.route("**/api/v1/**",passwordRoutes);
+  await page.goto("http://127.0.0.1:8765/agent/");
+  await page.locator("#login-button").waitFor({state:"visible"});
+  await page.locator("#password").fill("private-test-password");
+  await page.locator("#show-password").check();
+  assert.equal(await page.locator("#password").getAttribute("type"),"text");
+  await page.locator("#show-password").uncheck();
+  assert.equal(await page.locator("#password").getAttribute("type"),"password");
+  await page.locator("#email").fill("admin@example.test");
+  await page.locator("#change-password").click();
+  assert.equal(await page.locator("#password").inputValue(),"");
+  await page.locator("#current-password").fill("old-test-password");
+  await page.locator("#change-new-password").fill("new-test-password");
+  await page.locator("#change-confirm-password").fill("mismatch-test-password");
+  await page.locator("#change-submit").click();
+  await page.locator("#status").filter({hasText:"do not match"}).waitFor();
+  assert.equal(calls.length,0);
+  await page.locator("#change-confirm-password").fill("new-test-password");
+  await page.locator("#change-submit").click();
+  await page.locator("#status").filter({hasText:"Password updated"}).waitFor();
+  assert.equal(await page.locator("#login-form").isVisible(),true);
+  assert.equal(calls[0].path,"/api/v1/auth/password/change");
+  await page.locator("#forgot-password").click();
+  await page.locator("#forgot-email").fill("admin@example.test");
+  await page.locator("#send-reset-code").click();
+  await page.locator("#reset-form").waitFor({state:"visible"});
+  await page.locator("#reset-code").fill("a".repeat(43));
+  await page.locator("#reset-new-password").fill("reset-test-password");
+  await page.locator("#reset-confirm-password").fill("reset-test-password");
+  await page.locator("#reset-submit").click();
+  await page.locator("#status").filter({hasText:"Password updated"}).waitFor();
+  assert.equal(calls[1].path,"/api/v1/auth/password/forgot");
+  assert.equal(calls[2].path,"/api/v1/auth/password/reset");
+  assert.equal(await page.locator("#reset-code").inputValue(),"");
+}
+
 async function testDashboard(page) {
   const errors = [];
   function recordError(error) { errors.push(error.message); }
@@ -225,6 +269,9 @@ async function run() {
     await waitForServer();
     await mkdir("agent-previews", { recursive: true });
     browser = await chromium.launch();
+    const passwordPage = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    await testPasswordControls(passwordPage);
+    await passwordPage.close();
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
     await testDashboard(page);
     const v1 = await browser.newPage({ viewport: { width: 1440, height: 1000 } });

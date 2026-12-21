@@ -41,6 +41,16 @@ async function request(path, method, token, body, raw = false) {
       429: "Too many login attempts. Try again in a minute.",
       503: "Admin login is not configured.",
     };
+    if (path.startsWith("/auth/password/")) {
+      const passwordErrors = {
+        400: "Invalid request. Use a different password with at least 12 characters (maximum 72 UTF-8 bytes).",
+        401: "Invalid email, current password, or reset code.",
+        404: "Password management requires the updated backend.",
+        429: "Too many attempts. Wait a minute and try again.",
+        503: "Password management or email delivery is not configured.",
+      };
+      throw new Error(passwordErrors[response.status] || "Password request failed. Please try again.");
+    }
     if (path.startsWith("/admin/jobs")) {
       if (response.status === 503) throw new Error("This job feature is not configured on the backend.");
       if (response.status === 400) throw new Error("Invalid job or filters.");
@@ -77,6 +87,18 @@ export function refreshTab(renewal) {
 
 export function endTab(renewal) {
   return request("/auth/tab/logout", "POST", renewal);
+}
+
+export function requestPasswordReset(email) {
+  return request("/auth/password/forgot", "POST", "", { email });
+}
+
+export function resetPassword(email, code, newPassword) {
+  return request("/auth/password/reset", "POST", "", { email, code, new_password: newPassword });
+}
+
+export function changePassword(email, currentPassword, newPassword) {
+  return request("/auth/password/change", "POST", "", { email, current_password: currentPassword, new_password: newPassword });
 }
 
 export function identity(token) {

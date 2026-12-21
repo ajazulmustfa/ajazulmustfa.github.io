@@ -38,6 +38,11 @@ var (
 type AuthService struct {
 	email        string
 	passwordHash []byte
+	passwordVersion int64
+	passwordStore passwordStore
+	resetSender resetEmailSender
+	reset resetChallenge
+	lastReset time.Time
 	signingKey   []byte
 
 	mu      sync.Mutex
@@ -79,7 +84,8 @@ func NewAuthService(email, passwordHash, secret string) (*AuthService, error) {
 	}, nil
 }
 
-func (s *AuthService) validateCredentials(request models.LoginRequest) error {
+// validateCredentialsLocked requires the caller to hold s.mu.
+func (s *AuthService) validateCredentialsLocked(request models.LoginRequest) error {
 	if s == nil {
 		return ErrAuthUnavailable
 	}
@@ -99,7 +105,12 @@ func (s *AuthService) validateCredentials(request models.LoginRequest) error {
 }
 
 func (s *AuthService) Login(request models.LoginRequest) (models.TokenResponse, error) {
-	if err := s.validateCredentials(request); err != nil {
+	if s == nil {
+		return models.TokenResponse{}, ErrAuthUnavailable
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.validateCredentialsLocked(request); err != nil {
 		return models.TokenResponse{}, err
 	}
 	return s.createAccessToken("", time.Time{})
@@ -121,6 +132,7 @@ func (s *AuthService) createAccessToken(sessionID string, sessionExpiry time.Tim
 	}
 	claims := models.Claims{
 		SessionID: sessionID,
+		PasswordVersion: s.passwordVersion,
 		Role: "admin",
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer:    tokenIssuer,
@@ -171,7 +183,11 @@ func (s *AuthService) Verify(rawToken string) (*models.Claims, error) {
 	s.mu.Lock()
 	expiry, revoked := s.revoked[claims.ID]
 	session, tabExists := s.tabSessions[claims.SessionID]
+	version := s.passwordVersion
 	s.mu.Unlock()
+	if claims.PasswordVersion != version {
+		return nil, ErrInvalidToken
+	}
 	if claims.SessionID != "" && (!tabExists || !time.Now().Before(session.expires)) {
 		return nil, ErrInvalidToken
 	}
@@ -300,7 +316,12 @@ type tabSession struct {
 // New tab sessions use an independently generated, server-tracked renewal secret.
 // Only its hash is stored on the server. Access JWTs remain short-lived.
 func (s *AuthService) TabLogin(request models.LoginRequest) (models.TokenResponse, error) {
-	if err := s.validateCredentials(request); err != nil {
+	if s == nil {
+		return models.TokenResponse{}, ErrAuthUnavailable
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.validateCredentialsLocked(request); err != nil {
 		return models.TokenResponse{}, err
 	}
 	idBytes, secret := make([]byte, 16), make([]byte, 32)
@@ -310,8 +331,6 @@ func (s *AuthService) TabLogin(request models.LoginRequest) (models.TokenRespons
 	renewal := id + "." + base64.RawURLEncoding.EncodeToString(secret)
 	now := time.Now()
 	expiry := now.Add(tabLifetime)
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	for key, session := range s.tabSessions {
 		if !now.Before(session.expires) { delete(s.tabSessions, key) }
 	}

@@ -18,6 +18,7 @@ type TokenResponse struct {
 type Claims struct {
 	Role string `json:"role"`
 	SessionID string `json:"sid,omitempty"`
+	PasswordVersion int64 `json:"pv,omitempty"`
 	jwt.RegisteredClaims
 }
 
