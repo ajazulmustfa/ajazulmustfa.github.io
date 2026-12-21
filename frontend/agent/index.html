@@ -10,8 +10,10 @@
   <link rel="icon" href="../favicon.svg">
   <link rel="stylesheet" href="../css/agent.css">
   <link rel="stylesheet" href="../css/agent-visual.css">
+  <link rel="stylesheet" href="../css/agent-command.css">
   <script src="../js/config.js"></script>
   <script type="module" src="../js/agent.js"></script>
+  <script type="module" src="../js/human-avatar.js"></script>
 </head>
 <body>
   <main>
@@ -25,10 +27,7 @@
           <p class="visual-description">Discover Go opportunities, shortlist roles and track applications in one workspace.</p>
         </div>
         <div class="mascot-stage">
-          <span class="orbit orbit-outer"></span><span class="orbit orbit-inner"></span>
-          <span class="orbit-star orbit-star-one"></span><span class="orbit-star orbit-star-two"></span><span class="orbit-star orbit-star-three"></span>
-          <span class="mascot-shadow"></span>
-          <span class="mascot"><span class="mascot-antenna"></span><span class="mascot-ear mascot-ear-left"></span><span class="mascot-ear mascot-ear-right"></span><span class="mascot-head"><span class="mascot-visor"><span class="mascot-eye"></span><span class="mascot-eye"></span><span class="mascot-smile"></span></span></span><span class="mascot-arm mascot-arm-left"></span><span class="mascot-arm mascot-arm-right"></span><span class="mascot-body"><span class="mascot-core"></span></span></span>
+          <img class="login-avatar" src="../assets/id7m-avatar.webp" alt="" width="800" height="800">
         </div>
       </div>
       <div class="login-content">
@@ -94,19 +93,53 @@
         <div class="workspace-content">
           <section id="agent-view" aria-labelledby="agent-heading">
             <div class="intro">
-              <div><p class="eyebrow">Your career workspace</p><h2 id="agent-heading" tabindex="-1">Your next role, in focus.</h2><p class="muted">Discover Go opportunities, shortlist roles and manage your next career move.</p></div>
+              <div><p class="eyebrow">Your career workspace</p><h2 id="agent-heading" tabindex="-1">AI command center.</h2><p class="muted">Talk to ID7M or manage your next career move.</p></div>
               <span class="state-pill"><span class="state-dot"></span> Automation: <strong id="automation"></strong></span>
             </div>
+            <section class="panel voice-console" id="voice-console" aria-labelledby="voice-title" data-voice-state="idle">
+              <div class="portrait-stage">
+                <img class="ai-portrait" id="avatar-fallback" src="../assets/id7m-avatar.webp" alt="ID7M's fictional female AI avatar" width="800" height="800">
+                <canvas id="human-avatar" class="human-avatar" aria-label="Animated three-dimensional ID7M avatar" hidden></canvas>
+                <div class="portrait-frame" aria-hidden="true"></div>
+                <div class="voice-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+              </div>
+              <div class="voice-controls">
+                <div class="voice-identity">
+                  <p class="eyebrow">Your AI career assistant</p>
+                  <h3 id="voice-title">Meet ID7M.</h3>
+                  <p class="muted">Ask about Go roles, or say “open saved jobs”.</p>
+                </div>
+                <div class="voice-actions">
+                  <button id="voice-mic" class="voice-primary" type="button" disabled aria-pressed="false">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/></svg><span id="voice-mic-label">Start listening</span>
+                  </button>
+                  <button id="voice-read" class="secondary voice-button" type="button" disabled>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/></svg><span id="voice-read-label">Read last reply</span>
+                  </button>
+                  <button id="voice-test" class="secondary voice-button" type="button" disabled>Test voice</button>
+                </div>
+                <div class="voice-preferences">
+                  <div><label for="voice-language">Voice language</label><select id="voice-language"><option value="hi-IN">Hinglish / Hindi (India)</option><option value="en-IN">English (India)</option></select></div>
+                  <label class="check-label"><input type="checkbox" id="voice-auto" disabled> Speak new AI replies</label>
+                </div>
+                <div class="voice-transcript-row">
+                  <label for="voice-transcript">Transcript (review before continuing)</label>
+                  <div class="voice-transcript-field"><input id="voice-transcript" type="text" maxlength="2500" autocomplete="off" placeholder="Your words appear here…"><button id="voice-use" class="secondary" type="button" disabled>Continue</button></div>
+                </div>
+                <p class="voice-status" id="voice-status" role="status" aria-live="polite">Voice is ready when supported by your browser.</p>
+                <p class="avatar-render-status muted" id="avatar-render-status" role="status">3D avatar loads on supported devices. Browser voice lip-sync is approximate.</p>
+                <p class="voice-privacy muted">Mic access is optional. Your browser may process audio and spoken replies through its speech service. Nothing is submitted to the AI until you press Send.</p>
+              </div>
+            </section>
             <div class="agent-grid">
               <section class="panel chat-panel" aria-labelledby="chat-title">
                 <header class="panel-header">
-                  <div class="agent-mark agent-avatar" aria-hidden="true"><span class="mascot"><span class="mascot-antenna"></span><span class="mascot-ear mascot-ear-left"></span><span class="mascot-ear mascot-ear-right"></span><span class="mascot-head"><span class="mascot-visor"><span class="mascot-eye"></span><span class="mascot-eye"></span><span class="mascot-smile"></span></span></span><span class="mascot-arm mascot-arm-left"></span><span class="mascot-arm mascot-arm-right"></span><span class="mascot-body"><span class="mascot-core"></span></span></span></div>
+                  <img class="agent-mark portrait-avatar" src="../assets/id7m-avatar.webp" alt="" width="40" height="40">
                   <div><h3 id="chat-title">ID7M Assistant</h3><p class="muted">Career agent</p></div>
                   <span id="chat-state" class="tag">AI not connected</span>
                 </header>
                 <div id="chat-welcome" class="chat-body">
-                  <div class="welcome-mark agent-avatar" aria-hidden="true"><span class="mascot"><span class="mascot-antenna"></span><span class="mascot-ear mascot-ear-left"></span><span class="mascot-ear mascot-ear-right"></span><span class="mascot-head"><span class="mascot-visor"><span class="mascot-eye"></span><span class="mascot-eye"></span><span class="mascot-smile"></span></span></span><span class="mascot-arm mascot-arm-left"></span><span class="mascot-arm mascot-arm-right"></span><span class="mascot-body"><span class="mascot-core"></span></span></span></div>
-                  <h3>Your next opportunity starts here.</h3>
+                  <h3>How can I help today?</h3>
                   <p class="muted">Ask about discovered roles, compare a job with your resume or prepare a truthful application draft. AI requires a configured provider.</p>
                   <div class="quick-actions">
                     <button id="discover-button" type="button" class="secondary">Explore opportunities <span aria-hidden="true">↗</span></button>
@@ -210,3 +243,5 @@
   </main>
 </body>
 </html>
+
+

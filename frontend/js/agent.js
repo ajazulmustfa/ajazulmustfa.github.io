@@ -1,6 +1,7 @@
 import * as api from "./agent-api.js";
 import { openJobFinder, clearJobFinder } from "./jobs.js";
 import { openCareer, clearCareer } from "./career.js";
+import { stopVoice } from "./voice.js";
 
 const loginPanel = document.getElementById("login-panel");
 const dashboardPanel = document.getElementById("dashboard");
@@ -33,6 +34,7 @@ const sections = [
 ];
 
 function showSection(view, focusHeading = true) {
+  if (view !== "agent-view") stopVoice();
   for (const section of sections) {
     const active = section.view === view;
     document.getElementById(section.view).hidden = !active;
@@ -419,3 +421,4 @@ window.addEventListener("pagehide", leavePage);
 window.addEventListener("pageshow", restorePage);
 clearSession(api.agentAPIAvailable ? "" : "AI Agent unavailable until a secure backend API is configured.", true);
 restoreSession();
+
