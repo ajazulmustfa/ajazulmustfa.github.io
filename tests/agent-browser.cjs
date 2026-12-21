@@ -100,29 +100,74 @@ function noHorizontalOverflow() {
 }
 
 async function testLoginDesign(page) {
-  await page.locator("#login-panel .mascot").waitFor({ state: "visible" });
-  assert.equal(await page.evaluate(noHorizontalOverflow), true);
-  assert.equal(await page.locator("#login-panel .mascot").evaluate(function getAnimation(node) {
-    return getComputedStyle(node).animationName;
-  }), "mascot-float");
-  await page.screenshot({ path: "agent-previews/login-desktop.png", fullPage: true, animations: "disabled" });
-  await page.setViewportSize({ width: 390, height: 844 });
-  assert.equal(await page.evaluate(noHorizontalOverflow), true);
-  assert.equal(await page.locator("#login-panel .mascot").isVisible(), true);
-  assert.equal(await page.locator("#login-button").isVisible(), true);
-  await page.screenshot({ path: "agent-previews/login-mobile.png", fullPage: true, animations: "disabled" });
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  assert.equal(await page.locator("#login-panel .mascot").evaluate(function getAnimation(node) {
-    return getComputedStyle(node).animationName;
-  }), "none");
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.setViewportSize({ width: 1440, height: 1000 });
+  const portrait = page.locator("#login-panel .login-avatar");
+  await portrait.waitFor({ state:"visible" });
+  assert.equal(await portrait.evaluate(function loaded(node) { return node.complete && node.naturalWidth > 0; }),true);
+  assert.equal(await page.evaluate(noHorizontalOverflow),true);
+  await page.screenshot({path:"agent-previews/login-desktop.png",fullPage:true});
+  await page.setViewportSize({width:390,height:844});
+  assert.equal(await page.evaluate(noHorizontalOverflow),true);
+  assert.equal(await portrait.isVisible(),true);
+  assert.equal(await page.locator("#login-button").isVisible(),true);
+  await page.screenshot({path:"agent-previews/login-mobile.png",fullPage:true});
+  await page.setViewportSize({width:1440,height:1000});
+}
+
+function installVoiceMocks() {
+  class FakeRecognition {
+    start() {
+      window.mockRecognition = this;
+      this.onstart();
+    }
+    abort() { this.aborted = true; if (this.onend) this.onend(); }
+  }
+  class FakeUtterance { constructor(text) { this.text = text; } }
+  Object.defineProperty(window,"SpeechRecognition",{value:FakeRecognition,configurable:true});
+  Object.defineProperty(window,"SpeechSynthesisUtterance",{value:FakeUtterance,configurable:true});
+  Object.defineProperty(window,"speechSynthesis",{value:{
+    getVoices() { return []; },
+    speak(utterance) { window.mockUtterance=utterance; utterance.onstart(); },
+    cancel() { window.mockUtterance=null; }
+  },configurable:true});
+}
+
+async function testVoiceConsole(page) {
+  await page.locator(".ai-portrait").waitFor();
+  assert.equal(await page.locator(".ai-portrait").evaluate(function loaded(node) { return node.complete && node.naturalWidth > 0; }),true);
+  await page.locator("#voice-test").click();
+  assert.equal(await page.locator("#voice-console").getAttribute("data-voice-state"),"speaking");
+  assert.equal(await page.evaluate(function locale(){return window.mockUtterance.lang;}),"hi-IN");
+  await page.locator("#voice-read").click();
+  assert.equal(await page.locator("#voice-console").getAttribute("data-voice-state"),"idle");
+  await page.locator("#voice-mic").click();
+  assert.equal(await page.locator("#voice-console").getAttribute("data-voice-state"),"listening");
+  await page.emulateMedia({reducedMotion:"reduce"});
+  assert.equal(await page.locator(".voice-wave i").first().evaluate(function animation(node){return getComputedStyle(node).animationName;}),"none");
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  await page.evaluate(function transcript(){
+    const result=[{transcript:"open saved jobs"}]; result.isFinal=true;
+    window.mockRecognition.onresult({resultIndex:0,results:[result]});
+    window.mockRecognition.onend();
+  });
+  assert.equal(await page.locator("#voice-transcript").inputValue(),"open saved jobs");
+  assert.equal(await page.locator("#agent-view").isVisible(),true);
+  await page.locator("#voice-use").click();
+  await page.locator("#saved-view").waitFor();
+  await page.locator("#nav-agent").click();
+  await page.locator("#voice-mic").click();
+  await page.evaluate(function deny(){window.mockRecognition.onerror({error:"not-allowed"});});
+  await page.locator("#voice-status").filter({hasText:"denied"}).waitFor();
+  await page.locator("#voice-transcript").fill("Find Go jobs");
+  await page.locator("#voice-use").click();
+  await page.locator("#voice-status").filter({hasText:"AI provider is not ready"}).waitFor();
+  await page.locator("#voice-transcript").fill("");
 }
 
 async function testDashboard(page) {
   const errors = [];
   function recordError(error) { errors.push(error.message); }
   page.on("pageerror", recordError);
+  await page.addInitScript(installVoiceMocks);
   await page.route("**/api/v1/**", mockAPI);
   await page.goto("http://127.0.0.1:8765/agent/");
   await page.locator("#login-button").waitFor({ state: "visible" });
@@ -132,8 +177,9 @@ async function testDashboard(page) {
   await page.locator("#password").fill("test-only");
   await page.locator("#login-button").click();
   await page.locator("#dashboard").waitFor({ state: "visible" });
-  assert.equal(await page.locator(".agent-mark .mascot").isVisible(), true);
+  assert.equal(await page.locator(".agent-mark.portrait-avatar").isVisible(), true);
   await page.getByText("Saved jobs loaded: 0.").waitFor();
+  await testVoiceConsole(page);
   await page.locator("#nav-applications").click();
   // Simulate a real browser reload: do not fill or submit the login form.
   const expiresAt = await page.evaluate(function readExpiry() {
@@ -175,7 +221,11 @@ async function testDashboard(page) {
   await page.locator("#sidebar-toggle").click();
   assert.equal(await page.locator("#sidebar-nav").isVisible(), false);
   await page.locator("#sidebar-toggle").click();
+  await page.locator("#voice-transcript").fill("private draft");
+  await page.locator("#voice-mic").click();
   await page.locator("#logout-button").click();
+  assert.equal(await page.locator("#voice-transcript").inputValue(),"");
+  assert.equal(await page.locator("#voice-console").getAttribute("data-voice-state"),"idle");
   await page.locator("#login-panel").waitFor({ state: "visible" });
   assert.equal(await page.evaluate(function hasStoredSession() {
     return sessionStorage.getItem("id7m.admin.session.v1");
@@ -191,6 +241,7 @@ async function testDashboard(page) {
 
 async function testCareerV1(page) {
   phase = 3;
+  await page.addInitScript(installVoiceMocks);
   await page.route("**/api/v1/**",mockAPI);
   await page.goto("http://127.0.0.1:8765/agent/");
   await page.locator("#email").fill("admin@example.test");
@@ -222,10 +273,15 @@ async function testCareerV1(page) {
   await page.locator("#save-resume").click();
   await page.locator("#resume-status").filter({hasText:"Resume text saved"}).waitFor();
   await page.locator("#nav-agent").click();
-  await page.locator("#agent-prompt").fill("Review opportunity 11");
+  await page.locator("#voice-transcript").fill("Review opportunity 11");
+  await page.locator("#voice-use").click();
+  assert.equal(await page.locator("#agent-prompt").inputValue(),"Review opportunity 11");
+  await page.locator("#voice-auto").check();
   await page.locator("#resume-consent").check();
   await page.locator("#chat-send").click();
   await page.getByText("Mock provider response for browser test.").waitFor();
+  assert.equal(await page.evaluate(function reply(){return window.mockUtterance.text;}),"Mock provider response for browser test.");
+  await page.locator("#voice-read").click();
   await page.screenshot({path:"agent-previews/v1-desktop.png",fullPage:true});
   await page.setViewportSize({width:390,height:844});
   const overflow = await page.evaluate(function findOverflow() {
@@ -246,7 +302,7 @@ async function run() {
   try {
     await waitForServer();
     await mkdir("agent-previews", { recursive: true });
-    browser = await chromium.launch();
+    browser = await chromium.launch(process.env.CHROMIUM_EXECUTABLE ? {executablePath:process.env.CHROMIUM_EXECUTABLE} : {});
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
     await testDashboard(page);
     const v1 = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
@@ -264,3 +320,4 @@ function fail(error) {
 }
 
 run().catch(fail);
+
