@@ -111,6 +111,14 @@ async function testLoginDesign(page) {
   assert.equal(await portrait.isVisible() || await animated.isVisible(),true);
   assert.equal(await portrait.evaluate(function loaded(node) { return node.complete && node.naturalWidth > 0; }),true);
   assert.equal(await page.evaluate(noHorizontalOverflow),true);
+  for(const viewport of [{width:1440,height:900},{width:1280,height:720}]){
+    await page.setViewportSize(viewport);
+    assert.equal(await page.locator("#login-panel").evaluate(function fullScreen(node){
+      const rect=node.getBoundingClientRect();
+      return rect.x===0&&rect.y===0&&Math.abs(rect.width-innerWidth)<2&&rect.height>=innerHeight-2&&document.documentElement.scrollHeight<=innerHeight+2;
+    }),true);
+  }
+  await page.setViewportSize({width:1440,height:1000});
   await page.screenshot({path:"agent-previews/login-desktop.png",fullPage:true});
   await page.setViewportSize({width:390,height:844});
   assert.equal(await page.evaluate(noHorizontalOverflow),true);
