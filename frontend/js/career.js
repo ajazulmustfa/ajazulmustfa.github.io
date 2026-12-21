@@ -1,4 +1,5 @@
 import * as api from "./agent-api.js";
+import { catalogBoardURL, catalogReviewedOn, catalogSourceKey, catalogTargets, targetCatalog } from "./target-catalog.js";
 
 let token = "";
 let generation = 0;
@@ -8,6 +9,7 @@ let configured = false;
 let chatBusy = false;
 let writeBusy = false;
 let navigateToChat;
+let catalogSources = [];
 
 function el(id) { return document.getElementById(id); }
 function text(id, value) { el(id).textContent = value; }
@@ -40,6 +42,12 @@ export function clearCareer() {
   el("resume-consent").checked = false;
   el("agent-prompt").disabled = el("chat-send").disabled = true;
   el("source-form").reset();
+  catalogSources = [];
+  el("catalog-query").value = el("catalog-region").value = "";
+  el("catalog-company").replaceChildren();
+  el("catalog-detail").replaceChildren();
+  el("catalog-use").disabled = true;
+  text("catalog-count", "");
   el("discovery-form").reset();
   text("chat-state","AI not connected");
   text("chat-status","AI chat requires server configuration. Recent chat history goes to the configured provider when you send a message.");
@@ -94,6 +102,8 @@ function renderState(state) {
   el("run-discovery").disabled = !state.workerEnabled || state.runs.some(isActiveRun);
   text("schedule-summary", !state.workerEnabled ? "Discovery worker disabled on server." : state.settings.enabled ? "Recurring discovery enabled. Next due: " + new Date(state.settings.nextRunAt).toLocaleString() : "Recurring discovery is off.");
   renderSources(state.sources);
+  catalogSources = state.sources;
+  renderCatalog();
   renderRuns(state.runs);
   renderJobs(state.jobs);
   renderApplications(state.applications);
@@ -112,6 +122,56 @@ function currentFilters() {
     hours:Number(el("filter-hours").value),includeUnknownDate:el("filter-unknown").checked};
 }
 function isActiveRun(run) { return run.status === "queued" || run.status === "running"; }
+
+function selectedTarget() {
+  return catalogTargets(el("catalog-region").value, el("catalog-query").value, catalogSources)
+    .find(function matchSelection(target) { return catalogSourceKey(target) === el("catalog-company").value; });
+}
+
+function catalogLink(label, url) {
+  const link = node("a", label);
+  link.href = url;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  return link;
+}
+
+function renderCatalog() {
+  const select = el("catalog-company");
+  const selected = select.value;
+  const matches = catalogTargets(el("catalog-region").value, el("catalog-query").value, catalogSources);
+  select.replaceChildren(new Option("Select an employer", ""));
+  for (const target of matches) {
+    select.append(new Option(target.company + (target.configured ? " (configured)" : ""), catalogSourceKey(target)));
+  }
+  if (matches.some(function keepSelection(target) { return catalogSourceKey(target) === selected; })) select.value = selected;
+  text("catalog-count", matches.length + " of " + targetCatalog.length + " researched employers · reviewed " + catalogReviewedOn + ".");
+  renderCatalogDetail();
+}
+
+function renderCatalogDetail() {
+  const target = selectedTarget();
+  const detail = el("catalog-detail");
+  detail.replaceChildren();
+  el("catalog-use").disabled = !target || target.configured;
+  if (!target) return;
+  detail.append(node("p", target.region + " · " + target.provider + " / " + target.slug, "muted"),
+    node("p", target.note),
+    catalogLink("Official ATS board", catalogBoardURL(target)),
+    catalogLink("Role evidence (may be closed)", target.evidence),
+    node("p", target.configured ? "Already configured." : "Not configured. API reachability has not been checked for this entry.", "muted"));
+}
+
+function useCatalogTarget() {
+  const target = selectedTarget();
+  if (!target || target.configured || !token) return;
+  el("source-company").value = target.company;
+  el("source-provider").value = target.provider;
+  el("source-slug").value = target.slug;
+  el("source-confirm").checked = false;
+  el("source-confirm").focus();
+  text("source-status", "Review the board, confirm permission, then verify and add.");
+}
 
 function renderSources(sources) {
   const list = el("source-list");
@@ -319,6 +379,10 @@ async function clearChat() {
   const ok = await write("messages/clear",{},"chat-status","Conversation cleared.");
   if (ok) renderMessages([]);
 }
+el("catalog-query").addEventListener("input",renderCatalog);
+el("catalog-region").addEventListener("change",renderCatalog);
+el("catalog-company").addEventListener("change",renderCatalogDetail);
+el("catalog-use").addEventListener("click",useCatalogTarget);
 el("source-form").addEventListener("submit",addSource);
 el("discovery-form").addEventListener("submit",queueDiscovery);
 el("save-schedule").addEventListener("click",saveSchedule);

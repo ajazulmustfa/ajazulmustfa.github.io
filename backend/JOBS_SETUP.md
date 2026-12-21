@@ -107,7 +107,8 @@ modify or delete existing saved jobs. New career routes require the same admin J
    is valid. A successful API response is not proof of the employer's ownership.
    Existing manually verified Ashby candidates include Linear (linear), Ramp
    (ramp), Deel (deel), Render (render), Railway (railway), Supabase (supabase)
-   and OpenAI (openai); reverify before adding. No 200-company seed is invented.
+   and OpenAI (openai); reverify before adding. The target catalog below offers
+   evidence-backed suggestions instead of automatically enabling boards.
 3. Choose years, date window, workplace and location. Queue discovery now or
    explicitly enable a schedule (minimum six-hour interval). The worker runs
    inside the Go process and continues independently of the browser. It does not search until queued or enabled. Manual requests wake it immediately;
@@ -167,3 +168,43 @@ deduplicated, not merely similarly named roles. Search history retains recent
 run metadata and tracked jobs; untracked opportunities older than 30 days are
 pruned on successful worker completion. No automatic application submission,
 outreach sending, or paid-service activation.
+
+
+## Golang target catalog
+
+Sources & schedule includes a searchable target catalog for India, Europe,
+Middle East and global remote. The initial release contains ten employer
+targets researched on 2026-12-21; the data module is
+`frontend/js/target-catalog.js`. Each entry contains a supported ATS provider,
+the observed board slug, geographic research tag, employer-published role
+evidence and a short reason to monitor the employer. Expand only with similarly
+documented evidence (maximum 200 unique employers). Region tags are not job
+location filters, visa guarantees, or claims that remote work is open to India.
+
+1. Filter by region or search for a company; choose an employer.
+2. Open its official ATS board and role evidence. Evidence may be historical
+   or unavailable, and some examples permit other languages or require three
+   years or additional skills. They are not current openings.
+3. Use the catalog entry to prefill the existing source form. Confirm employer
+   ownership and permission, then click Verify and add source. The existing
+   authenticated backend performs a bounded GET against its fixed public API
+   and saves only successfully parsed boards. If unavailable, no source is saved.
+4. Queue discovery or explicitly enable the schedule as before. The worker
+   continues to use its current job filters, caps and reporting; no catalog
+   target is inserted into a shortlist as a job.
+
+The evidence URLs were sourced from employer-published ATS pages, including
+indexed historical listings; the research date is not a live API verification
+date. Direct external JSON API responses could not be verified in the research
+environment. The existing backend validates individual boards on activation,
+and the source list shows that API verification timestamp. No sources are
+automatically added, no schedule is enabled, and no external requests are made
+by browsing or filtering the catalog. Gulf-specific 2–3 year sources were not
+sufficiently established for this seed; Middle East examples are Türkiye and
+Israel, with local authorization/language caveats. Unsupported ATS providers
+are intentionally omitted. No scraping or paid API is introduced.
+
+Tests: `node --test tests/api.test.mjs` covers the catalog size, uniqueness,
+provider/slug safety, region filtering and configured state. The existing
+Playwright dashboard test exercises prefill, explicit consent and activation
+through a mocked authenticated backend. It does not claim live ATS validation.
