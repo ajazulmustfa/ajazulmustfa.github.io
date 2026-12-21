@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -13,14 +15,16 @@ import (
 )
 
 type Service struct {
-	pool     *pgxpool.Pool
-	ai       AIConfig
-	chatGate chan struct{}
-	wake     chan struct{}
+	pool        *pgxpool.Pool
+	ai          AIConfig
+	aiClient    *http.Client
+	boardClient *http.Client
+	chatGate    chan struct{}
+	wake        chan struct{}
 }
 
 func New(pool *pgxpool.Pool) *Service {
-	return &Service{pool: pool, ai: AIConfigFromEnv(), chatGate: make(chan struct{}, 1), wake: make(chan struct{}, 1)}
+	return &Service{pool: pool, ai: AIConfigFromEnv(), aiClient: &http.Client{Timeout: 12 * time.Second, CheckRedirect: rejectRedirect}, boardClient: discoveryClient(), chatGate: make(chan struct{}, 1), wake: make(chan struct{}, 1)}
 }
 func (s *Service) wakeWorker() {
 	select {
@@ -30,6 +34,7 @@ func (s *Service) wakeWorker() {
 }
 
 func (s *Service) Available() bool    { return s.pool != nil }
+func (s *Service) AIStatus() string   { return s.ai.status() }
 func (s *Service) AIAvailable() bool  { return s.Available() && s.ai.Valid() }
 func (s *Service) PDFAvailable() bool { return pdfAvailable() }
 
@@ -57,7 +62,7 @@ func (s *Service) AddSource(ctx context.Context, source Source) error {
 		return ErrInvalid
 	}
 	// A successful official API response verifies reachability, not ownership; admin confirms employer.
-	if _, err := fetchBoard(ctx, discoveryClient(), source); err != nil {
+	if _, err := fetchBoard(ctx, s.boardClient, source); err != nil {
 		return err
 	}
 	tx, err := s.pool.Begin(ctx)

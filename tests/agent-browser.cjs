@@ -25,7 +25,7 @@ function mockCareer(route,path) {
   if(path.endsWith("/state")) return careerState;
   if(path.endsWith("/sources")) {
     assert.equal(body.confirmed,true);
-    careerState.sources = [{...body,id:1,verifiedAt:sample.publishedAt}];
+    careerState.sources.push({...body,id:careerState.sources.length+1,verifiedAt:sample.publishedAt});
   } else if(path.endsWith("/settings")) {
     careerState.settings = {...body,nextRunAt:sample.publishedAt};
   } else if(path.endsWith("/discovery")) {
@@ -292,13 +292,16 @@ async function testCareerV1(page) {
   await page.locator("#source-confirm").check();
   await page.locator("#source-submit").click();
   await page.locator("#source-list").getByText("Example",{exact:true}).waitFor();
+  await page.locator("#starter-sources").getByText("Canonical", {exact:false}).waitFor();
+  page.once("dialog", function approveStarter(dialog) { return dialog.accept(); });
+  await page.locator("#add-starter-sources").click();
+  await page.locator("#starter-status").filter({hasText:"8 boards verified and added"}).waitFor();
   await page.locator("#schedule-enabled").check();
   await page.locator("#save-schedule").click();
   await page.locator("#schedule-status").filter({hasText:"Schedule saved"}).waitFor();
   await page.locator("#schedule-summary").filter({hasText:"Recurring discovery enabled"}).waitFor();
-  await page.locator("#run-discovery").click();
-  await page.locator("#schedule-status").filter({hasText:"Discovery queued"}).waitFor();
   await page.locator("#nav-opportunities").click();
+  await page.locator("#find-career-jobs").click();
   await page.locator("#discovered-jobs").getByText(sample.title).waitFor();
   await page.getByRole("button",{name:"Queue for review",exact:true}).click();
   await page.locator("#advanced-action-status").filter({hasText:"Queued for manual review"}).waitFor();

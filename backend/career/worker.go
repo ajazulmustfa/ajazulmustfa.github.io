@@ -77,7 +77,7 @@ func (s *Service) workerStep(ctx context.Context) error {
 		return s.finishRun(dbCtx, id, nil, 0, 0, []string{"Unable to load sources or filters."})
 	}
 	searchCtx, cancel := context.WithTimeout(ctx, 6*time.Minute)
-	jobs, successful, warnings := search(searchCtx, discoveryClient(), sources, f, time.Now())
+	jobs, successful, warnings := search(searchCtx, s.boardClient, sources, f, time.Now())
 	cancel()
 	dbCtx, cancel = context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()

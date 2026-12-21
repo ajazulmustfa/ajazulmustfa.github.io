@@ -199,8 +199,11 @@ func TestCareerPostgres(t *testing.T) {
 	if err != nil || settings.Enabled || !ValidFilters(settings.Filters) {
 		t.Fatalf("settings: %+v %v", settings, err)
 	}
-	if _, err = pool.Exec(ctx, "INSERT INTO career_sources(company,provider,slug,verified_at) VALUES('Example','ashby','example',now())"); err != nil {
-		t.Fatal(err)
+	now := time.Now().UTC().Add(-time.Hour)
+	raw := fmt.Sprintf(`{"jobs":[{"title":"Go Engineer","location":"India","workplaceType":"Remote","descriptionPlain":"Golang, 2-3 years of experience","publishedAt":%q,"isListed":true,"applyUrl":%q}]}`, now.Format(time.RFC3339), ashbyLink)
+	s.boardClient = &http.Client{Transport: fixtureTransport{t, raw, "api.ashbyhq.com"}}
+	if err = s.AddSource(ctx, Source{Company: "Example", Provider: "ashby", Slug: "example"}); err != nil {
+		t.Fatal("verify source:", err)
 	}
 	if err = s.Queue(ctx, DefaultFilters()); err != nil {
 		t.Fatal(err)
@@ -213,13 +216,12 @@ func TestCareerPostgres(t *testing.T) {
 	if err = s.Queue(ctx, DefaultFilters()); !errors.Is(err, ErrConflict) {
 		t.Fatalf("expected conflict: %v", err)
 	}
-	id, f, err := s.claimRun(ctx)
-	if err != nil || id == 0 || !ValidFilters(f) {
-		t.Fatalf("claim: %d %+v %v", id, f, err)
+	if err = s.workerStep(ctx); err != nil {
+		t.Fatal("worker discovery:", err)
 	}
-	job := Job{Company: "Example", Provider: "ashby", Title: "Go Engineer", ApplyURL: ashbyLink, Description: "2 years of experience", Experience: "2 years", Date: datePointer(time.Now())}
-	if err = s.finishRun(ctx, id, []Job{job}, 1, 1, []string{}); err != nil {
-		t.Fatal("finish:", err)
+	runs, err := s.Runs(ctx)
+	if err != nil || len(runs) != 1 || runs[0].Status != "complete" || runs[0].Matches != 1 {
+		t.Fatalf("discovery run: %+v %v", runs, err)
 	}
 	jobs, err := s.Jobs(ctx)
 	if err != nil || len(jobs) != 1 || jobs[0].ID == 0 {
@@ -247,8 +249,10 @@ func TestCareerPostgres(t *testing.T) {
 	if resume, err := s.Resume(ctx); err != nil || resume != "Golang experience" {
 		t.Fatal("resume persistence")
 	}
-	if err = s.saveTurn(ctx, "test question", "test answer"); err != nil {
-		t.Fatal(err)
+	s.ai = AIConfig{Provider: "groq", Model: "test-model", Key: "dummy"}
+	s.aiClient = &http.Client{Transport: fixtureTransport{t, `{"choices":[{"message":{"role":"assistant","content":"test answer"}}]}`, "api.groq.com"}}
+	if _, err = s.Chat(ctx, "test question", false); err != nil {
+		t.Fatal("provider chat:", err)
 	}
 	messages, err := s.Messages(ctx)
 	if err != nil || len(messages) != 2 || messages[1].Content != "test answer" {
@@ -268,7 +272,7 @@ func TestCareerPostgres(t *testing.T) {
 	if _, err = pool.Exec(ctx, "UPDATE career_settings SET next_run_at=now()-interval '1 minute'"); err != nil {
 		t.Fatal(err)
 	}
-	id, _, err = s.claimRun(ctx)
+	id, _, err := s.claimRun(ctx)
 	if err != nil || id == 0 {
 		t.Fatal("scheduled run not claimed", err)
 	}
@@ -277,4 +281,70 @@ func dropCareerSchema(pool *pgxpool.Pool, ident string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	pool.Exec(ctx, "DROP SCHEMA "+ident+" CASCADE")
+}
+
+func TestUnknownExperienceRequiresOptIn(t *testing.T) {
+	now := time.Now().UTC()
+	src := Source{Company: "Example", Provider: "ashby", Slug: "example"}
+	job := Job{Title: "Go Engineer", Description: "Golang backend development", ApplyURL: ashbyLink, Date: datePointer(now)}
+	f := DefaultFilters()
+	if _, ok := filterJob(job, src, f, now); ok {
+		t.Fatal("unknown years included by default")
+	}
+	f.IncludeUnknownExperience = true
+	if got, ok := filterJob(job, src, f, now); !ok || !strings.Contains(got.Experience, "verify eligibility") {
+		t.Fatal("unlabelled unknown years", got)
+	}
+	for _, description := range []string{"Golang, 5 years of experience", "Golang, 5+ years building APIs", "Golang, 4-6 years in engineering"} {
+		job.Description = description
+		if _, ok := filterJob(job, src, f, now); ok {
+			t.Fatal("incompatible experience admitted", description)
+		}
+	}
+}
+
+func TestAIConfigurationStatus(t *testing.T) {
+	config := AIConfig{}
+	if config.status() != "missing_provider" {
+		t.Fatal("missing provider")
+	}
+	config.Provider = "groq"
+	if config.status() != "invalid_model" {
+		t.Fatal("missing model")
+	}
+	config.Model = "test"
+	if config.status() != "missing_key" {
+		t.Fatal("missing key")
+	}
+	config.Key = "dummy"
+	if !config.Valid() {
+		t.Fatal("valid configuration rejected")
+	}
+}
+
+type providerErrorTransport int
+
+func (status providerErrorTransport) RoundTrip(_ *http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: int(status), Body: io.NopCloser(strings.NewReader("private provider detail"))}, nil
+}
+
+func TestProviderFailureClassification(t *testing.T) {
+	config := AIConfig{Provider: "groq", Model: "test", Key: "dummy"}
+	for _, item := range []struct {
+		status int
+		want   error
+	}{
+		{401, ErrProviderAuth},
+		{403, ErrProviderAuth},
+		{402, ErrProviderQuota},
+		{429, ErrProviderQuota},
+		{400, ErrProviderRequest},
+		{404, ErrProviderRequest},
+		{500, ErrProvider},
+	} {
+		client := &http.Client{Transport: providerErrorTransport(item.status)}
+		if _, _, err := complete(t.Context(), client, config, nil, nil); !errors.Is(err, item.want) {
+			t.Fatalf("status %d: %v", item.status, err)
+		}
+	}
 }

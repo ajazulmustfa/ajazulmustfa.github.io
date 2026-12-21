@@ -188,18 +188,19 @@
 
           <div id="job-finder" hidden>
             <section id="opportunities-view" hidden aria-labelledby="jobs-title">
-              <div class="intro"><div><h2 id="jobs-title" tabindex="-1">Opportunities</h2><p class="muted">Manual discovery from configured employer boards. Go backend roles, 2–3 years of experience, last 72 hours.</p></div><span class="tag">Manual search</span></div>
+              <div class="intro"><div><h2 id="jobs-title" tabindex="-1">Opportunities</h2><p class="muted">Search official employer boards for Go roles. Choose your experience and freshness filters in Sources &amp; schedule.</p></div></div>
               <section id="advanced-jobs" class="panel" hidden>
                 <div class="panel-header"><div><h3>Discovered opportunities</h3><p class="muted">Latest completed discovery run. Dates and coverage are shown as supplied by each source.</p></div><button id="refresh-career" class="secondary" type="button">Refresh</button></div>
+                <div class="job-actions"><button id="find-career-jobs" type="button" disabled>Find jobs across employer boards</button><button id="open-source-settings" class="secondary" type="button">Sources &amp; filters</button></div>
                 <p id="discovery-status" class="muted" role="status"></p><p id="advanced-action-status" class="muted" role="status"></p>
                 <div id="discovered-jobs" class="job-list"></div>
               </section>
               <div class="panel search-panel">
-                <form id="job-search-form">
+                <h3>Legacy Ashby search</h3><p class="muted">Only searches JOB_BOARDS configured on the server, separate from employer discovery above.</p><form id="job-search-form">
                   <div class="job-filters">
                     <div><label for="job-location">Location (optional)</label><input id="job-location" type="search" maxlength="100" placeholder="India, Germany, Japan…"></div>
                     <div><label for="job-workplace">Workplace</label><select id="job-workplace"><option value="">Any workplace</option><option value="Remote">Remote</option><option value="Hybrid">Hybrid</option><option value="OnSite">On-site</option></select></div>
-                    <button type="submit" id="job-search-button">Find jobs</button>
+                    <button type="submit" id="job-search-button">Search Ashby only</button>
                   </div>
                 </form>
                 <p id="job-status" class="muted" role="status" aria-live="polite"></p>
@@ -217,6 +218,12 @@
             <div class="intro"><div><h2 id="sources-title" tabindex="-1">Sources &amp; schedule</h2><p class="muted">Add boards linked from official employer career pages. Verification checks the public API, not the employer's ownership.</p></div></div>
             <section class="panel">
               <h3>Employer boards</h3>
+              <div class="career-form">
+                <p class="muted">Start with researched employer boards. The server verifies each public API before saving; no listing is assumed active.</p>
+                <div id="starter-sources" class="source-list"></div>
+                <button id="add-starter-sources" class="secondary" type="button" disabled>Verify and add starter boards</button>
+                <p id="starter-status" class="muted" role="status"></p>
+              </div>
               <form id="source-form" class="career-form">
                 <div class="job-filters"><div><label for="source-company">Company</label><input id="source-company" required maxlength="100"></div><div><label for="source-provider">Provider</label><select id="source-provider"><option value="ashby">Ashby</option><option value="greenhouse">Greenhouse</option><option value="lever">Lever</option><option value="lever-eu">Lever EU</option></select></div><div><label for="source-slug">Board slug</label><input id="source-slug" required maxlength="80" placeholder="company-name"></div></div>
                 <label class="check-label"><input id="source-confirm" type="checkbox" required> I verified this board belongs to the employer and may be used.</label>
@@ -230,6 +237,7 @@
                 <div class="job-filters"><div><label for="filter-location">Location</label><input id="filter-location" maxlength="100"></div><div><label for="filter-workplace">Workplace</label><select id="filter-workplace"><option value="">Any</option><option>Remote</option><option>Hybrid</option><option value="OnSite">On-site</option></select></div></div>
                 <div class="job-filters"><div><label for="filter-min">Minimum years</label><input id="filter-min" type="number" min="0" max="20" value="2" required></div><div><label for="filter-max">Maximum years</label><input id="filter-max" type="number" min="0" max="20" value="3" required></div><div><label for="filter-hours">Posting age (hours)</label><input id="filter-hours" type="number" min="1" max="720" value="72" required></div></div>
                 <label class="check-label"><input id="filter-unknown" type="checkbox"> Include unknown posting dates or recent update dates (clearly labelled)</label>
+                <label class="check-label"><input id="filter-unknown-experience" type="checkbox"> Include roles without stated years (manual review, not confirmed 2–3 YOE)</label>
                 <button id="run-discovery" type="submit">Queue discovery now</button>
                 <label class="check-label"><input id="schedule-enabled" type="checkbox"> Enable recurring discovery</label>
                 <div><label for="schedule-hours">Interval (hours)</label><input id="schedule-hours" type="number" min="6" max="168" value="24" required></div>

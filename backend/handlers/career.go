@@ -57,6 +57,12 @@ func careerResponse(c *gin.Context, value any, err error) {
 		utils.Error(c, http.StatusServiceUnavailable, "Feature is not configured")
 	case errors.Is(err, career.ErrSource):
 		utils.Error(c, http.StatusBadRequest, "Board unavailable or no sources configured")
+	case errors.Is(err, career.ErrProviderAuth):
+		utils.Error(c, http.StatusBadGateway, "AI provider rejected credentials; check server key and permissions")
+	case errors.Is(err, career.ErrProviderQuota):
+		utils.Error(c, http.StatusTooManyRequests, "AI provider rate limit or quota reached; retry later or review your free quota")
+	case errors.Is(err, career.ErrProviderRequest):
+		utils.Error(c, http.StatusBadGateway, "AI provider rejected model or tool request; check model compatibility")
 	case errors.Is(err, career.ErrProvider):
 		utils.Error(c, http.StatusBadGateway, "AI provider unavailable; check configuration or quota")
 	default:
@@ -107,7 +113,7 @@ func (h *CareerHandler) State(c *gin.Context) {
 	for i := range apps {
 		apps[i].Job.Description = ""
 	}
-	careerResponse(c, gin.H{"sources": sources, "runs": runs, "jobs": jobs, "settings": settings, "applications": apps, "aiAvailable": h.service.AIAvailable(), "pdfAvailable": h.service.PDFAvailable(), "workerEnabled": h.service.WorkerEnabled()}, nil)
+	careerResponse(c, gin.H{"sources": sources, "runs": runs, "jobs": jobs, "settings": settings, "applications": apps, "aiAvailable": h.service.AIAvailable(), "aiStatus": h.service.AIStatus(), "pdfAvailable": h.service.PDFAvailable(), "workerEnabled": h.service.WorkerEnabled()}, nil)
 }
 func (h *CareerHandler) AddSource(c *gin.Context) {
 	var input struct {

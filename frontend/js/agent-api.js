@@ -42,12 +42,22 @@ async function request(path, method, token, body, raw = false, options = {}) {
       503: "Admin login is not configured.",
     };
     if (path.startsWith("/admin/jobs")) {
-      if (response.status === 503) throw new Error("This job feature is not configured on the backend.");
+      if (response.status === 503) throw new Error(path.startsWith("/admin/jobs?") ? "Legacy Ashby JOB_BOARDS are not configured. Use employer discovery in Opportunities." : "Saved jobs are not configured on the backend.");
       if (response.status === 400) throw new Error("Invalid job or filters.");
       if (response.status === 409) throw new Error("Saved jobs limit reached.");
     }
     if (path.startsWith("/admin/career")) {
-      const careerErrors = {400:"Invalid request, unavailable board, or unsupported PDF.",409:"Operation already active, duplicated or limit reached.",502:"AI provider unavailable. Check configuration and quota.",503:"Career feature is not configured."};
+      const payload = await response.json().catch(function invalidResponse() { return {}; });
+      const safeMessages = [
+        "Board unavailable or no sources configured",
+        "Career database is not configured",
+        "AI provider rejected credentials; check server key and permissions",
+        "AI provider rate limit or quota reached; retry later or review your free quota",
+        "AI provider rejected model or tool request; check model compatibility",
+        "AI provider unavailable; check configuration or quota",
+      ];
+      if (safeMessages.includes(payload?.error)) throw new Error(payload.error);
+      const careerErrors = {429:"Too many requests. Try again in a minute.",404:"Career API is missing; check backend release.",400:"Invalid request, unavailable board, or unsupported PDF.",409:"Operation already active, duplicated or limit reached.",502:"AI provider unavailable. Check configuration and quota.",503:"Career feature is not configured."};
       throw new Error(careerErrors[response.status] || messages[response.status] || "Career request failed.");
     }
     const error = new Error(messages[response.status] || "Request failed. Please try again.");

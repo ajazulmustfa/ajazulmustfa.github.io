@@ -9,6 +9,9 @@ var ErrUnavailable = errors.New("career service unavailable")
 var ErrInvalid = errors.New("invalid career request")
 var ErrConflict = errors.New("career operation already active or limit reached")
 var ErrProvider = errors.New("AI provider unavailable; check configuration or quota")
+var ErrProviderAuth = errors.New("AI provider rejected credentials")
+var ErrProviderQuota = errors.New("AI provider quota or rate limit reached")
+var ErrProviderRequest = errors.New("AI provider rejected model or tool request")
 var ErrSource = errors.New("job board could not be verified")
 
 type Source struct {
@@ -20,12 +23,13 @@ type Source struct {
 }
 
 type Filters struct {
-	Location           string `json:"location"`
-	Workplace          string `json:"workplace"`
-	MinYears           int    `json:"minYears"`
-	MaxYears           int    `json:"maxYears"`
-	Hours              int    `json:"hours"`
-	IncludeUnknownDate bool   `json:"includeUnknownDate"`
+	Location                 string `json:"location"`
+	Workplace                string `json:"workplace"`
+	MinYears                 int    `json:"minYears"`
+	MaxYears                 int    `json:"maxYears"`
+	Hours                    int    `json:"hours"`
+	IncludeUnknownDate       bool   `json:"includeUnknownDate"`
+	IncludeUnknownExperience bool   `json:"includeUnknownExperience"`
 }
 
 type Job struct {

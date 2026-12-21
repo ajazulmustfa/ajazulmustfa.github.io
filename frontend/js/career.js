@@ -1,4 +1,5 @@
 import * as api from "./agent-api.js";
+import { targetCatalog, missingTargets, sourceKey } from "./target-catalog.js";
 import { resetVoice, speakNewReply } from "./voice.js";
 
 let token = "";
@@ -9,6 +10,10 @@ let configured = false;
 let chatBusy = false;
 let writeBusy = false;
 let navigateToChat;
+let navigateToSources;
+let activeSources = [];
+let canChat = false;
+let refreshPending = false;
 
 function el(id) { return document.getElementById(id); }
 function text(id, value) { el(id).textContent = value; }
@@ -31,7 +36,12 @@ export function clearCareer() {
   token = "";
   clearInterval(polling);
   loading = configured = chatBusy = writeBusy = false;
-  navigateToChat = null;
+  navigateToChat = navigateToSources = null;
+  activeSources = [];
+  canChat = refreshPending = false;
+  for (const id of ["find-career-jobs","add-starter-sources","run-discovery"]) el(id).disabled = true;
+  el("starter-sources").replaceChildren();
+  text("starter-status","");
   for (const id of ["chat-history","source-list","agent-runs","discovered-jobs","application-list"]) el(id).replaceChildren();
   for (const id of ["chat-history","clear-chat","resume-consent-label","advanced-jobs","persistent-activity","application-board"]) el(id).hidden = true;
   el("chat-welcome").hidden = false;
@@ -48,10 +58,11 @@ export function clearCareer() {
   for (const id of ["source-status","schedule-status","schedule-summary","resume-status","discovery-status","application-status","advanced-action-status"]) text(id,"");
 }
 
-export function openCareer(accessToken, showChat) {
+export function openCareer(accessToken, showChat, showSources) {
   clearCareer();
   token = accessToken;
   navigateToChat = showChat;
+  navigateToSources = showSources;
   for (const id of ["advanced-jobs","persistent-activity","application-board","clear-chat","resume-consent-label"]) el(id).hidden = false;
   el("tracker-placeholder").hidden = true;
   refresh();
@@ -61,7 +72,8 @@ export function openCareer(accessToken, showChat) {
 }
 
 async function refresh() {
-  if (!token || loading) return;
+  if (!token) return;
+  if (loading) { refreshPending = true; return; }
   const current = generation;
   loading = true;
   try {
@@ -73,27 +85,50 @@ async function refresh() {
       text("discovery-status",error.message);
       text("source-status",error.message);
       text("chat-status","Career service unavailable. " + error.message);
+      canChat = false;
       el("agent-prompt").disabled = el("chat-send").disabled = true;
+      el("find-career-jobs").disabled = el("run-discovery").disabled = el("add-starter-sources").disabled = true;
     }
   } finally {
-    if (current === generation) loading = false;
+    if (current === generation) {
+      loading = false;
+      if (refreshPending) { refreshPending = false; refresh(); }
+    }
   }
 }
 
+function aiSetupMessage(status) {
+  const messages = {
+    missing_provider: "Set CAREER_AI_PROVIDER to groq or gemini on the server.",
+    unsupported_provider: "CAREER_AI_PROVIDER must be groq or gemini.",
+    invalid_model: "Set CAREER_AI_MODEL to a supported tool-calling model.",
+    missing_key: "Set CAREER_AI_KEY privately on the server.",
+  };
+  return (messages[status] || "Configure CAREER_AI_PROVIDER, CAREER_AI_MODEL and CAREER_AI_KEY on the server.") +
+    " Job discovery works independently of AI. No AI replies are simulated.";
+}
+
 function renderState(state) {
-  text("chat-state",state.aiAvailable ? "Provider configured" : "AI not configured");
+  const previouslyAvailable = canChat;
+  canChat = state.aiAvailable;
+  text("chat-state",canChat ? "Provider configured" : "AI not configured");
   if (!chatBusy) {
     el("agent-prompt").disabled = el("chat-send").disabled = !state.aiAvailable;
   }
-  if (!configured) {
+  if (!configured || previouslyAvailable !== canChat) {
     text("chat-status",state.aiAvailable
       ? "Recent chat history and approved tool data are sent to the configured AI provider."
-      : "Configure an AI provider on the server. No AI responses are simulated.");
-    setFilters(state.settings);
+      : aiSetupMessage(state.aiStatus));
   }
+  if (!configured) setFilters(state.settings);
   configured = true;
   el("extract-resume").disabled = !state.pdfAvailable;
-  el("run-discovery").disabled = !state.workerEnabled || state.runs.some(isActiveRun);
+  activeSources = state.sources;
+  const busy = !state.workerEnabled || state.runs.some(isActiveRun);
+  el("run-discovery").disabled = busy || !state.sources.length;
+  el("find-career-jobs").disabled = busy || !state.sources.length;
+  el("add-starter-sources").disabled = writeBusy || !missingTargets(activeSources).length;
+  renderStarterSources();
   text("schedule-summary", !state.workerEnabled ? "Discovery worker disabled on server." : state.settings.enabled ? "Recurring discovery enabled. Next due: " + new Date(state.settings.nextRunAt).toLocaleString() : "Recurring discovery is off.");
   renderSources(state.sources);
   renderRuns(state.runs);
@@ -105,20 +140,21 @@ function setFilters(settings) {
   const filters = settings.filters;
   for (const [id,value] of [["filter-location",filters.location || ""],["filter-workplace",filters.workplace || ""],["filter-min",filters.minYears],["filter-max",filters.maxYears],["filter-hours",filters.hours],["schedule-hours",settings.intervalHours]]) el(id).value = value;
   el("filter-unknown").checked = filters.includeUnknownDate;
+  el("filter-unknown-experience").checked = Boolean(filters.includeUnknownExperience);
   el("schedule-enabled").checked = settings.enabled;
 }
 
 function currentFilters() {
   return {location:el("filter-location").value.trim(),workplace:el("filter-workplace").value,
     minYears:Number(el("filter-min").value),maxYears:Number(el("filter-max").value),
-    hours:Number(el("filter-hours").value),includeUnknownDate:el("filter-unknown").checked};
+    hours:Number(el("filter-hours").value),includeUnknownDate:el("filter-unknown").checked,includeUnknownExperience:el("filter-unknown-experience").checked};
 }
 function isActiveRun(run) { return run.status === "queued" || run.status === "running"; }
 
 function renderSources(sources) {
   const list = el("source-list");
   list.replaceChildren();
-  if (!sources.length) list.append(node("p","No advanced sources configured. The existing manual Ashby finder is still available.","muted"));
+  if (!sources.length) list.append(node("p","No employer boards configured. Review the starter boards above, then verify and add them.","muted"));
   for (const source of sources) {
     const row = node("div","","source-row");
     const detail = node("div","");
@@ -132,12 +168,16 @@ function renderRuns(runs) {
   const list = el("agent-runs");
   list.replaceChildren();
   if (!runs.length) {
-    text("discovery-status","No discovery runs yet. Configure sources and queue a run.");
+    text("discovery-status","No discovery runs yet. Add employer boards in Sources & schedule, then search.");
     list.append(node("p","No recorded runs.","muted"));
     return;
   }
   const latest = runs[0];
+  if (latest.status === "complete" && !latest.matches) {
+    text("discovery-status","No matching jobs after checking " + latest.successful + " boards. Try a longer posting window, or explicitly include unknown dates/experience in Sources & filters.");
+  } else {
   text("discovery-status",latest.status+" · "+latest.successful+" of "+latest.boards+" boards checked · "+latest.matches+" stored matches (up to 200). Results below are from the latest completed or partial run.");
+  }
   for (const warning of (latest.warnings || []).slice(0,10)) el("discovery-status").append(node("span"," "+warning+"."));
   for (const run of runs.slice(0,6)) list.append(node("p",new Date(run.createdAt).toLocaleString()+" · "+run.status+" · "+run.matches+" matches","muted"));
 }
@@ -225,7 +265,7 @@ async function write(path,body,statusId,success) {
     if (current === generation) text(statusId,error.message);
     return false;
   } finally {
-    if (current === generation) writeBusy = false;
+    if (current === generation) { writeBusy = false; el("add-starter-sources").disabled = !missingTargets(activeSources).length; }
   }
 }
 
@@ -236,6 +276,49 @@ async function addSource(event) {
 }
 function removeSource(id) { return write("sources/remove",{id},"source-status","Source removed."); }
 function queueDiscovery(event) { event.preventDefault(); return write("discovery",currentFilters(),"schedule-status","Discovery queued; check Opportunities or Activity."); }
+function findCareerJobs() {
+  return write("discovery",currentFilters(),"discovery-status","Discovery queued. Results will appear automatically.");
+}
+function openSourceSettings() { if (navigateToSources) navigateToSources(); }
+
+function renderStarterSources() {
+  const list = el("starter-sources");
+  list.replaceChildren();
+  const keys = new Set(activeSources.map(sourceKey));
+  for (const target of targetCatalog) {
+    const row = node("p",target.region+" · "+target.company+" · "+(keys.has(sourceKey(target)) ? "API verified" : "Not added")+" ", "muted");
+    const link = node("a","ATS evidence");
+    link.href = target.evidence; link.target = "_blank"; link.rel = "noopener noreferrer";
+    row.append(link); list.append(row);
+  }
+}
+async function addStarterSources() {
+  if (!token || writeBusy || !window.confirm("Add these employer boards after reviewing the evidence? Each public API will be verified. No schedule will be enabled.")) return;
+  const current = generation;
+  const targets = missingTargets(activeSources);
+  writeBusy = true;
+  el("add-starter-sources").disabled = true;
+  let added = 0;
+  const failed = [];
+  try {
+    for (const target of targets) {
+      if (current !== generation) return;
+      text("starter-status","Verifying "+target.company+" ("+ (added+failed.length+1)+"/"+targets.length+")…");
+      try {
+        await api.careerPost(token,"sources",{company:target.company,provider:target.provider,slug:target.slug,confirmed:true});
+        added++;
+      } catch (error) { failed.push(target.company+": "+error.message); }
+    }
+    if (current !== generation) return;
+    text("starter-status",added+" boards verified and added. "+(failed.length ? "Not added: "+failed.join("; ") : "Find jobs across employer boards from Opportunities."));
+    await refresh();
+  } finally {
+    if (current === generation) {
+      writeBusy = false;
+      el("add-starter-sources").disabled = !missingTargets(activeSources).length;
+    }
+  }
+}
 function saveSchedule() {
   return write("settings",{enabled:el("schedule-enabled").checked,intervalHours:Number(el("schedule-hours").value),filters:currentFilters()},"schedule-status","Schedule saved.");
 }
@@ -313,7 +396,7 @@ async function sendChat(event) {
     if (current === generation) {
       chatBusy = false;
       el("resume-consent").checked = false;
-      el("agent-prompt").disabled = el("chat-send").disabled = false;
+      el("agent-prompt").disabled = el("chat-send").disabled = !canChat;
     }
   }
 }
@@ -331,3 +414,7 @@ el("extract-resume").addEventListener("click",extractResume);
 el("chat-form").addEventListener("submit",sendChat);
 el("clear-chat").addEventListener("click",clearChat);
 
+
+el("find-career-jobs").addEventListener("click",findCareerJobs);
+el("open-source-settings").addEventListener("click",openSourceSettings);
+el("add-starter-sources").addEventListener("click",addStarterSources);
