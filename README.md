@@ -106,10 +106,16 @@ HTTPS API URL. Allow `https://ajazul.is-a.dev` (and the GitHub Pages origin
 if needed) in the backend's `CONTACT_ALLOWED_ORIGIN` environment variable.
 When the API URL is absent or insecure the sign-in button stays disabled.
 
-Only the public API URL belongs in frontend configuration. The JWT is held in
-page memory, not browser storage or the URL; refreshing or leaving the page
-requires sign-in again. It expires after at most 15 minutes. Signing out calls
-the existing logout endpoint; if that request fails, the browser still clears
-its local session but cannot guarantee server-side revocation. No credentials
+Only the public API URL belongs in frontend configuration. After successful
+admin verification, the short-lived JWT and its original expiration are kept
+in tab-scoped session storage so a reload can restore the session. No password,
+refresh token, private response or token in local storage or the URL is stored.
+Every restoration rechecks identity and the protected admin endpoint before
+showing private data. Refreshing does not extend the 15-minute lifetime.
+Signing out, failed verification and expiry clear the stored token. If logout
+fails, the browser cannot guarantee server-side revocation. Session storage
+is accessible to same-origin JavaScript, so this trades some XSS protection
+for reload convenience; use a trusted device and sign out when finished.
+If storage is unavailable, sign-in still works but is memory-only. No credentials
 or private API responses are included in Pages snapshots. The static login
 page itself is public; actual dashboard access is enforced by Go.

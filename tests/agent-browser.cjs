@@ -112,6 +112,17 @@ async function testDashboard(page) {
   await page.locator("#login-button").click();
   await page.locator("#dashboard").waitFor({ state: "visible" });
   await page.getByText("Saved jobs loaded: 0.").waitFor();
+  // Simulate a real browser reload: do not fill or submit the login form.
+  const expiresAt = await page.evaluate(function readExpiry() {
+    return JSON.parse(sessionStorage.getItem("id7m.admin.session.v1")).expiresAt;
+  });
+  await page.reload();
+  await page.locator("#dashboard").waitFor({state:"visible"});
+  await page.getByText("Saved jobs loaded: 0.").waitFor();
+  assert.equal(await page.evaluate(function readExpiry() {
+    return JSON.parse(sessionStorage.getItem("id7m.admin.session.v1")).expiresAt;
+  }), expiresAt);
+  assert.equal(await page.locator("#login-panel").isVisible(), false);
   assert.equal(await page.locator("#agent-prompt").isDisabled(), true);
   assert.equal(await page.evaluate(noHorizontalOverflow), true);
   await page.screenshot({ path: "agent-previews/desktop.png", fullPage: true });
@@ -140,6 +151,13 @@ async function testDashboard(page) {
   await page.locator("#sidebar-toggle").click();
   await page.locator("#logout-button").click();
   await page.locator("#login-panel").waitFor({ state: "visible" });
+  assert.equal(await page.evaluate(function hasStoredSession() {
+    return sessionStorage.getItem("id7m.admin.session.v1");
+  }), null);
+  await page.locator("#status").filter({hasText:"Signed out."}).waitFor();
+  await page.reload();
+  await page.locator("#login-button").waitFor({state:"visible"});
+  assert.equal(await page.locator("#dashboard").isVisible(), false);
   assert.equal(await page.locator("#activity-list li").count(), 0);
   assert.equal(await page.locator("#job-results .job-card").count(), 0);
   assert.deepEqual(errors, []);
