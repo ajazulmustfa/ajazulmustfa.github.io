@@ -138,6 +138,7 @@ class AgentElement {
     this.children = [];
     this.events = {};
     this.attributes = {};
+    this.dataset = {};
   }
   setAttribute(name, value) { this.attributes[name] = value; }
   removeAttribute(name) { delete this.attributes[name]; }
@@ -154,7 +155,13 @@ test("agent UI reveals dashboard only after an admin response and clears it on l
     if (!elements.has(id)) elements.set(id, new AgentElement());
     return elements.get(id);
   }
-  globalThis.document = { getElementById: element, createElement() { return new AgentElement(); } };
+  const documentEvents = {};
+  globalThis.document = {
+    hidden: false,
+    getElementById: element,
+    createElement() { return new AgentElement(); },
+    addEventListener(name, handler) { documentEvents[name] = handler; },
+  };
   const tabStorage = new Map();
   const pageEvents = {};
   const sessionKey = "id7m.admin.session.v1";
@@ -166,7 +173,12 @@ test("agent UI reveals dashboard only after an admin response and clears it on l
       setItem(key, value) { tabStorage.set(key, value); },
       removeItem(key) { tabStorage.delete(key); },
     },
-    addEventListener(name, handler) { pageEvents[name] = handler; },
+    addEventListener(name, handler) {
+      const previous = pageEvents[name];
+      pageEvents[name] = previous
+        ? function dispatchPageEvent(event) { previous(event); return handler(event); }
+        : handler;
+    },
   };
   let allowAdmin = false;
   let allowRenewal = true;
@@ -247,7 +259,15 @@ test("agent UI reveals dashboard only after an admin response and clears it on l
   assert.equal(storedSession.refreshToken, renewal);
   // Back/forward restoration and reload must not show cached private data or
   // resend passwords. The original expiration remains unchanged.
+  element("voice-transcript").value = "private voice draft";
+  element("voice-auto").checked = true;
+  globalThis.document.hidden = true;
+  documentEvents.visibilitychange();
+  assert.equal(element("voice-console").dataset.voiceState, "idle");
+  globalThis.document.hidden = false;
   pageEvents.pagehide();
+  assert.equal(element("voice-transcript").value, "");
+  assert.equal(element("voice-auto").checked, false);
   assert.equal(element("dashboard").hidden, true);
   assert.equal(element("identity").textContent, "");
   const beforeRestore = calls.length;
@@ -539,3 +559,4 @@ test("tab login falls back only when the older backend lacks the route", async f
   await assert.rejects(api.tabLogin("admin@example.test","bad-password"),/Invalid credentials/);
   assert.deepEqual(calls,["/api/v1/auth/tab/login"]);
 });
+
