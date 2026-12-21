@@ -447,3 +447,31 @@ test("job finder clears results and ignores an outstanding response when signed 
   assert.equal(element("saved-results").children.length, 0);
   assert.equal(element("job-status").textContent, "");
 });
+
+test("target catalog has unique documented ATS targets and covers requested regions", async function testCatalog() {
+  const { targetCatalog, catalogRegions, catalogReviewedOn, catalogBoardURL, catalogSourceKey } = await import("../frontend/js/target-catalog.js");
+  assert.ok(targetCatalog.length > 0 && targetCatalog.length <= 200);
+  assert.match(catalogReviewedOn, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(new Set(targetCatalog.map(catalogSourceKey)).size, targetCatalog.length);
+  assert.equal(new Set(targetCatalog.map(function company(target) { return target.company.toLowerCase(); })).size, targetCatalog.length);
+  assert.deepEqual(new Set(targetCatalog.map(function region(target) { return target.region; })), new Set(catalogRegions));
+  for (const target of targetCatalog) {
+    const board = catalogBoardURL(target);
+    assert.ok(board.startsWith("https://"));
+    assert.ok(target.evidence.startsWith(board + "/"));
+    assert.ok(target.note.length > 20);
+  }
+  assert.equal(catalogBoardURL({provider:"greenhouse",slug:"../bad"}), "");
+  assert.equal(catalogBoardURL({provider:"constructor",slug:"example"}), "");
+});
+
+test("catalog search and configured state are separate from job results", async function testCatalogFilters() {
+  const { catalogTargets, targetCatalog } = await import("../frontend/js/target-catalog.js");
+  const india = catalogTargets("India", "parspec");
+  assert.equal(india.length, 1);
+  assert.equal(india[0].configured, false);
+  assert.equal(catalogTargets("Europe", "parspec").length, 0);
+  const configured = catalogTargets("India", "zadara", [{provider:"lever",slug:"zadara"}]);
+  assert.equal(configured[0].configured, true);
+  assert.equal(targetCatalog.some(function hasConfigured(target) { return "configured" in target; }), false);
+});

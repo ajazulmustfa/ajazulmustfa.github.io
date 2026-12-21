@@ -152,6 +152,19 @@
             <div class="intro"><div><h2 id="sources-title" tabindex="-1">Sources &amp; schedule</h2><p class="muted">Add boards linked from official employer career pages. Verification checks the public API, not the employer's ownership.</p></div></div>
             <section class="panel">
               <h3>Employer boards</h3>
+              <div id="target-catalog" class="career-form">
+                <h4>Golang target catalog</h4>
+                <p class="muted">Research-backed employer targets, not active job listings. Review the employer's official board and permissions before adding. The server checks the public API at activation.</p>
+                <div class="job-filters">
+                  <div><label for="catalog-query">Find companies</label><input id="catalog-query" type="search" placeholder="Company or skill" maxlength="100"></div>
+                  <div><label for="catalog-region">Target region</label><select id="catalog-region"><option value="">All regions</option><option>India</option><option>Europe</option><option>Middle East</option><option>Global remote</option></select></div>
+                </div>
+                <label for="catalog-company">Employer</label>
+                <select id="catalog-company"><option value="">Select an employer</option></select>
+                <p id="catalog-count" class="muted" role="status"></p>
+                <div id="catalog-detail" class="career-form"></div>
+                <button id="catalog-use" class="secondary" type="button" disabled>Use in source form</button>
+              </div>
               <form id="source-form" class="career-form">
                 <div class="job-filters"><div><label for="source-company">Company</label><input id="source-company" required maxlength="100"></div><div><label for="source-provider">Provider</label><select id="source-provider"><option value="ashby">Ashby</option><option value="greenhouse">Greenhouse</option><option value="lever">Lever</option><option value="lever-eu">Lever EU</option></select></div><div><label for="source-slug">Board slug</label><input id="source-slug" required maxlength="80" placeholder="company-name"></div></div>
                 <label class="check-label"><input id="source-confirm" type="checkbox" required> I verified this board belongs to the employer and may be used.</label>
