@@ -74,3 +74,24 @@ test("voice dictation, confirmed navigation, playback and cleanup", async functi
     delete globalThis.document; delete globalThis.window; delete globalThis.SpeechSynthesisUtterance;
   }
 });
+
+
+test("optional avatar renderer uses authenticated API and validates MP4 response",async function testAvatarAPI(){
+  const savedWindow=globalThis.window,savedFetch=globalThis.fetch;
+  const calls=[];
+  globalThis.window={PORTFOLIO_API_BASE:"https://api.example.test/api/v1"};
+  globalThis.fetch=async function mock(url,options){
+    calls.push({url,options});
+    if(url.endsWith("/status"))return new Response(JSON.stringify({configured:false}),{headers:{"Content-Type":"application/json"}});
+    return new Response(new Uint8Array([0,0,0,12,102,116,121,112,105,115,111,109]),{headers:{"Content-Type":"video/mp4"}});
+  };
+  try {
+    const api=await import("../frontend/js/agent-api.js?portrait-test");
+    assert.deepEqual(await api.avatarStatus(function token(){return "test-token";}),{configured:false});
+    const blob=await api.renderAvatar(function token(){return "test-token";},"Hello","en-IN",new AbortController().signal);
+    assert.equal(blob.type,"video/mp4");
+    assert.equal(calls[1].options.headers.Authorization,"Bearer test-token");
+    assert.equal(calls[1].options.cache,"no-store");
+    assert.deepEqual(JSON.parse(calls[1].options.body),{text:"Hello",language:"en-IN"});
+  }finally{globalThis.window=savedWindow;globalThis.fetch=savedFetch;}
+});

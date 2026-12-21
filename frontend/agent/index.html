@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self' blob:; connect-src 'self' https:; base-uri 'none'; form-action 'none'">
   <title>ID7M — Private AI Career Agent</title>
   <link rel="icon" href="../favicon.svg">
   <link rel="stylesheet" href="../css/agent.css">
@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="../css/agent-command.css">
   <script src="../js/config.js"></script>
   <script type="module" src="../js/agent.js"></script>
-  <script type="module" src="../js/human-avatar.js"></script>
+  <script type="module" src="../js/portrait-idle.js"></script>
 </head>
 <body>
   <main>
@@ -32,8 +32,9 @@
           <p class="visual-description">Discover Go opportunities, shortlist roles and track applications in one workspace.</p>
         </div>
         <div class="mascot-stage">
-          <img id="login-avatar-fallback" class="login-avatar" src="../assets/ally-preview.webp" alt="" width="600" height="600">
-          <canvas id="login-human-avatar" class="human-avatar login-human-avatar" aria-hidden="true" hidden></canvas>
+          <img id="login-avatar-fallback" class="login-avatar" src="../assets/id7m-real-portrait.webp" alt="" width="900" height="1125">
+          <video id="login-idle" class="idle-video" muted loop playsinline preload="none" hidden aria-hidden="true" src="../assets/id7m-idle.webm"></video>
+          
         </div>
       </div>
       <div class="login-content">
@@ -48,11 +49,11 @@
         <input id="password" type="password" autocomplete="current-password" required>
         <button id="login-button" type="submit" disabled>Sign in</button>
       </form>
+      <p id="status" class="status" role="status" aria-live="polite">Checking API configuration…</p>
       <a href="../" class="back">← Back to portfolio</a>
-      <p class="avatar-credit">Avatar: <a href="https://sketchfab.com/3d-models/ally-pretty-beautiful-face-head-model-with-hair-b579aa8891654634bb990108009808b8" target="_blank" rel="noopener noreferrer">Ally by skullvez</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY</a> (adapted)</p>
+      <p class="avatar-credit">Original AI-generated portrait · fictional person</p>
       </div>
     </section>
-    <p id="status" class="status" role="status" aria-live="polite">Checking API configuration…</p>
 
     <section id="dashboard" hidden class="dashboard" aria-labelledby="dashboard-title">
       <aside class="sidebar">
@@ -105,9 +106,10 @@
             </div>
             <section class="panel voice-console" id="voice-console" aria-labelledby="voice-title" data-voice-state="idle">
               <div class="portrait-stage">
-                <img class="ai-portrait" id="avatar-fallback" src="../assets/ally-preview.webp" alt="Ally, ID7M’s human-like 3D avatar" width="600" height="600">
-                <canvas id="human-avatar" class="human-avatar" aria-label="Animated three-dimensional ID7M avatar" hidden></canvas>
-                <div class="portrait-frame" aria-hidden="true"></div>
+                <img class="ai-portrait" id="avatar-fallback" src="../assets/id7m-real-portrait.webp" alt="ID7M’s original AI-generated female portrait" width="900" height="1125">
+                <video id="agent-idle" class="idle-video" muted loop playsinline preload="none" hidden aria-hidden="true" src="../assets/id7m-idle.webm"></video>
+                <video id="portrait-video" class="portrait-video" playsinline controls preload="none" hidden aria-label="ID7M rendered talking portrait"></video>
+                
                 <div class="voice-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
               </div>
               <div class="voice-controls">
@@ -134,15 +136,20 @@
                   <div class="voice-transcript-field"><input id="voice-transcript" type="text" maxlength="2500" autocomplete="off" placeholder="Your words appear here…"><button id="voice-use" class="secondary" type="button" disabled>Continue</button></div>
                 </div>
                 <p class="voice-status" id="voice-status" role="status" aria-live="polite">Voice is ready when supported by your browser.</p>
-                <p class="avatar-render-status muted" id="avatar-render-status" role="status">3D avatar loads on supported devices. Browser voice lip-sync is approximate.</p>
-                <p class="avatar-credit">Avatar: <a href="https://sketchfab.com/3d-models/ally-pretty-beautiful-face-head-model-with-hair-b579aa8891654634bb990108009808b8" target="_blank" rel="noopener noreferrer">Ally by skullvez</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY</a> (adapted)</p>
-                <p class="voice-privacy muted">Mic access is optional. Your browser may process audio and spoken replies through its speech service. Nothing is submitted to the AI until you press Send.</p>
+                <p class="avatar-render-status muted" id="avatar-render-status" role="status">Checking optional MuseTalk renderer…</p>
+                <div class="voice-actions">
+                  <button id="portrait-test" class="secondary voice-button" type="button" disabled>Test animation</button>
+                  <button id="portrait-reply" class="secondary voice-button" type="button" disabled>Animate last reply</button>
+                  <button id="portrait-stop" class="secondary voice-button" type="button" hidden>Stop animation</button>
+                </div>
+                <p class="avatar-credit">Original AI-generated portrait · fictional person</p>
+                <p class="voice-privacy muted">Mic access is optional. Browser speech works without the renderer. Animation sends only the selected test or last reply to your configured server; no automatic render.</p>
               </div>
             </section>
             <div class="agent-grid">
               <section class="panel chat-panel" aria-labelledby="chat-title">
                 <header class="panel-header">
-                  <img class="agent-mark portrait-avatar" src="../assets/ally-preview.webp" alt="" width="40" height="40">
+                  <img class="agent-mark portrait-avatar" src="../assets/id7m-real-portrait.webp" alt="" width="40" height="40">
                   <div><h3 id="chat-title">ID7M Assistant</h3><p class="muted">Career agent</p></div>
                   <span id="chat-state" class="tag">AI not connected</span>
                 </header>
@@ -251,6 +258,7 @@
   </main>
 </body>
 </html>
+
 
 
 

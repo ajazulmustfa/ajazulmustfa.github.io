@@ -161,3 +161,67 @@ input, select, textarea,.composer-field { background:#0b1928; border-color:#3048
  .visual-headline {font-size:38px;margin:16px 0 9px;}
  .login-visual .mascot-stage {height:245px;}
 }
+
+/* Login is a full-viewport split screen, not a centered modal. */
+@media(min-width:761px) {
+  #login-panel.login {
+    width:100%;max-width:none;min-height:100dvh;margin:0;padding:0;
+    grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);
+    border:0;border-radius:0;box-shadow:none;
+  }
+  #login-panel .login-visual {
+    min-height:0;padding:clamp(24px,4vw,64px);gap:12px;
+    background:radial-gradient(ellipse at 50% 65%,#23475f 0%,#0b1928 72%);
+  }
+  #login-panel .visual-copy {position:relative;z-index:2;}
+  #login-panel .visual-headline {font-size:clamp(32px,4.2vw,58px);margin:16px 0 10px;}
+  #login-panel .visual-description {max-width:440px;}
+  #login-panel .mascot-stage {flex:1 1 auto;min-height:200px;max-height:58dvh;height:auto;width:min(100%,620px);margin:0 auto;}
+  #login-panel .login-avatar {width:min(100%,540px);max-height:100%;border:0;box-shadow:none;border-radius:0;object-fit:contain;}
+  #login-panel .login-content {
+    width:min(100%,530px);margin:0 auto;padding:clamp(24px,4vw,48px);
+    align-self:center;justify-self:center;
+  }
+  #login-panel .login-content > .brand {margin-bottom:25px;}
+  #login-panel .login-content .back {margin-top:20px;}
+  #login-panel .login-content .status {width:100%;margin:12px 0 0;text-align:left;font-size:13px;}
+}
+@media(min-width:761px) and (max-height:680px) {
+  #login-panel .login-content {padding-block:16px;}
+  #login-panel .login-content > .brand {margin-bottom:12px;}
+  #login-panel .login-content h1 {font-size:32px;}
+  #login-panel .login-content form {margin-top:14px;gap:8px;}
+  #login-panel .login-visual {padding-block:20px;}
+}
+
+
+/* Photographic portrait replaces the floating mesh. */
+#login-panel .login-visual {padding:0;display:flex;isolation:isolate;position:relative;overflow:hidden;}
+#login-panel .visual-copy {position:absolute;z-index:2;left:clamp(18px,3vw,48px);right:18px;top:clamp(18px,3vw,40px);text-shadow:0 2px 18px #08101a;}
+#login-panel .visual-headline,#login-panel .visual-description {display:none;}
+#login-panel .visual-brand {color:#e4f9ff;background:#0c1a2a9c;padding:9px 14px;border:1px solid #426578;border-radius:20px;}
+#login-panel .mascot-stage {width:100%;height:100%;max-height:none;flex:1 1 auto;margin:0;min-height:0;}
+#login-panel .mascot-stage::before {display:none;}
+#login-panel .login-avatar {width:100%;height:100%;max-height:none;max-width:none;object-fit:cover;object-position:center 38%;border:0;border-radius:0;animation:none;}
+#login-panel .login-visual::after {content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,#08132180,transparent 24%,transparent 70%,#08132166);z-index:1;}
+#agent-view .portrait-stage {background:#0d1c2a;}
+#agent-view .ai-portrait {height:100%;width:100%;max-width:none;max-height:none;object-fit:cover;object-position:50% 34%;mask-image:none;}
+#agent-view .portrait-stage .ai-portrait {width:100%;max-height:none;}
+.portrait-video {position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#0b1623;z-index:3;}
+.portrait-video[hidden] {display:none!important;}
+@media(min-width:761px) {
+ #login-panel .login-visual {height:100dvh;min-height:0;}
+ #login-panel .mascot-stage {height:100%;min-height:0;}
+}
+@media(max-width:760px) {
+ #login-panel .login-visual {height:260px;min-height:260px;}
+ #login-panel .mascot-stage {height:100%;flex:1 1 100%;}
+ #login-panel .login-avatar {object-position:center 33%;}
+}
+
+.idle-video {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 40%;z-index:1;}
+.idle-video[hidden] {display:none!important;}
+#login-panel .mascot-stage {overflow:hidden;}
+#login-panel .login-visual .idle-video {object-position:center 40%;}
+#agent-view .voice-wave {z-index:2;}
+@media(prefers-reduced-motion:reduce) {.idle-video {display:none!important;}}
