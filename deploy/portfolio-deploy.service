@@ -1,0 +1,19 @@
+[Unit]
+Description=Pull approved portfolio backend build and deploy with rollback
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+EnvironmentFile=/etc/portfolio/portfolio.env
+EnvironmentFile=/etc/portfolio/deploy.env
+ExecStart=/usr/bin/python3 /opt/portfolio/deploy/deploy.py
+TimeoutStartSec=12min
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/opt/portfolio/bin /var/lib/portfolio-deploy
