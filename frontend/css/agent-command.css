@@ -62,3 +62,11 @@ input, select, textarea,.composer-field { background:#0b1928; border-color:#3048
 @media(max-width:1000px) { .voice-console { grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr); gap:18px; } .portrait-stage { min-height:270px; } }
 @media(max-width:760px) { .voice-console { grid-template-columns:minmax(0,1fr); gap:0; } .portrait-stage { min-height:0; height:clamp(235px,67vw,320px); } .ai-portrait { width:min(100%,320px); } .portrait-frame { width:min(82%,270px); } .voice-controls { padding:20px; } .voice-identity h3 { font-size:33px; } .voice-transcript-field { flex-wrap:wrap; } .voice-transcript-field input { flex-basis:180px; } .login-avatar { width:100%; max-width:130px; } }
 @media(prefers-reduced-motion:reduce) { .voice-console .voice-wave i { animation:none!important; } }
+
+
+/* Actual WebGL bust is an original model; static portrait is a fallback. */
+.human-avatar { position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:pan-y; }
+.portrait-stage:has(.human-avatar:not([hidden])) { min-height:390px; }
+.portrait-stage:has(.human-avatar:not([hidden])) .portrait-frame { opacity:.44; pointer-events:none; }
+.avatar-render-status { font-size:12px; color:#a0d4df; }
+@media(max-width:760px) { .portrait-stage:has(.human-avatar:not([hidden])) { min-height:0; height:320px; } }
