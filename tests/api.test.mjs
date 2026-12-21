@@ -577,3 +577,33 @@ test("tab login falls back only when the older backend lacks the route", async f
   await assert.rejects(api.tabLogin("admin@example.test","bad-password"),/Invalid credentials/);
   assert.deepEqual(calls,["/api/v1/auth/tab/login"]);
 });
+
+test("career API diagnoses missing boards and provider quota without exposing arbitrary provider text", async function testCareerErrors() {
+  globalThis.window = { PORTFOLIO_API_BASE: "https://api.example.com/api/v1" };
+  const api = await import("../frontend/js/agent-api.js?career-errors");
+  globalThis.fetch = async function noBoards() {
+    return new Response(JSON.stringify({error:"Board unavailable or no sources configured"}), {status:400});
+  };
+  await assert.rejects(api.careerPost("test", "discovery", {}), /no sources configured/);
+  globalThis.fetch = async function quota() {
+    return new Response(JSON.stringify({error:"AI provider rate limit or quota reached; retry later or review your free quota"}), {status:429});
+  };
+  await assert.rejects(api.careerPost("test", "messages", {}), /quota reached/);
+  globalThis.fetch = async function untrustedProvider() {
+    return new Response(JSON.stringify({error:"PRIVATE PROVIDER DETAIL"}), {status:502});
+  };
+  await assert.rejects(api.careerPost("test", "messages", {}), /AI provider unavailable/);
+});
+
+test("starter employer catalog only offers supported ATS boards and excludes existing sources", async function testStarterCatalog() {
+  const {targetCatalog, missingTargets} = await import("../frontend/js/target-catalog.js");
+  assert.equal(targetCatalog.length, 8);
+  assert.equal(new Set(targetCatalog.map(function identity(target) { return target.provider + "/" + target.slug; })).size, 8);
+  assert.equal(missingTargets([{provider:"ashby", slug:"KONG"}]).length, 7);
+  for (const target of targetCatalog) {
+    assert.ok(["ashby", "greenhouse"].includes(target.provider));
+    const url = new URL(target.evidence);
+    assert.equal(url.protocol, "https:");
+    assert.equal(url.pathname.split("/")[1].toLowerCase(), target.slug.toLowerCase());
+  }
+});
