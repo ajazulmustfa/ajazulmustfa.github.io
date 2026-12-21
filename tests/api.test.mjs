@@ -147,6 +147,7 @@ class AgentElement {
   replaceChildren() { this.children = []; }
   focus() {}
   reset() {}
+  pause() { this.paused = true; }
 }
 
 test("agent UI reveals dashboard only after an admin response and clears it on logout", async function testAgentDashboard() {
@@ -156,11 +157,22 @@ test("agent UI reveals dashboard only after an admin response and clears it on l
     return elements.get(id);
   }
   const documentEvents = {};
+  class AgentMutationObserver {
+    constructor(callback) { this.callback = callback; }
+    observe(target, options) { this.target = target; this.options = options; }
+    disconnect() {}
+  }
+  globalThis.MutationObserver = AgentMutationObserver;
   globalThis.document = {
     hidden: false,
     getElementById: element,
     createElement() { return new AgentElement(); },
-    addEventListener(name, handler) { documentEvents[name] = handler; },
+    addEventListener(name, handler) {
+      const previous = documentEvents[name];
+      documentEvents[name] = previous
+        ? function dispatchDocumentEvent(event) { previous(event); return handler(event); }
+        : handler;
+    },
   };
   const tabStorage = new Map();
   const pageEvents = {};
@@ -202,6 +214,10 @@ test("agent UI reveals dashboard only after an admin response and clears it on l
       return new Response(null,{status:204});
     }
     if (url.endsWith("/me")) return Response.json({ email: "admin@example.com", role: "admin" });
+    if (url.endsWith("/avatar/status")) {
+      assert.equal(options.headers.Authorization, "Bearer test-token");
+      return Response.json({ configured: false });
+    }
     if (url.endsWith("/agent")) {
       assert.equal(element("dashboard").hidden, true);
       return allowAdmin
@@ -273,7 +289,9 @@ test("agent UI reveals dashboard only after an admin response and clears it on l
   const beforeRestore = calls.length;
   await pageEvents.pageshow({ persisted: true });
   assert.equal(element("dashboard").hidden, false);
-  assert.deepEqual(calls.slice(beforeRestore), ["/api/v1/auth/me", "/api/v1/admin/agent"]);
+  assert.deepEqual(calls.slice(beforeRestore), ["/api/v1/auth/me", "/api/v1/admin/agent", "/api/v1/admin/avatar/status"]);
+  assert.equal(element("portrait-test").disabled, true);
+  assert.equal(element("portrait-reply").disabled, true);
   assert.deepEqual(JSON.parse(tabStorage.get(sessionKey)), storedSession);
   assert.equal(element("applications-view").hidden, false);
   await element("logout-button").events.click();
@@ -559,4 +577,3 @@ test("tab login falls back only when the older backend lacks the route", async f
   await assert.rejects(api.tabLogin("admin@example.test","bad-password"),/Invalid credentials/);
   assert.deepEqual(calls,["/api/v1/auth/tab/login"]);
 });
-
