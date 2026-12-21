@@ -50,6 +50,12 @@
           <button id="nav-saved" class="nav-link" type="button" aria-label="Saved jobs" title="Saved jobs">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg><span>Saved jobs</span>
           </button>
+          <button id="nav-sources" class="nav-link" type="button" aria-label="Sources and schedule" title="Sources and schedule" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/></svg><span>Sources &amp; schedule</span>
+          </button>
+          <button id="nav-resume" class="nav-link" type="button" aria-label="Resume" title="Resume" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6"/></svg><span>Resume</span>
+          </button>
           <button id="nav-applications" class="nav-link" type="button" aria-label="Applications" title="Applications">
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg><span>Applications</span>
           </button>
@@ -79,29 +85,33 @@
                 <header class="panel-header">
                   <div class="agent-mark" aria-hidden="true">✦</div>
                   <div><h3 id="chat-title">ID7M Assistant</h3><p class="muted">Career agent</p></div>
-                  <span class="tag">AI chat planned</span>
+                  <span id="chat-state" class="tag">AI not connected</span>
                 </header>
-                <div class="chat-body">
+                <div id="chat-welcome" class="chat-body">
                   <div class="welcome-mark" aria-hidden="true">✦</div>
                   <h3>Your next opportunity starts here.</h3>
-                  <p class="muted">AI chat and scheduled discovery are not connected yet. In the meantime, use the live job finder or revisit your saved roles.</p>
+                  <p class="muted">Ask about discovered roles, compare a job with your resume or prepare a truthful application draft. AI requires a configured provider.</p>
                   <div class="quick-actions">
                     <button id="discover-button" type="button" class="secondary">Explore opportunities <span aria-hidden="true">↗</span></button>
                     <button id="saved-button" type="button" class="secondary">Open saved jobs <span aria-hidden="true">↗</span></button>
                   </div>
                 </div>
-                <div class="chat-composer">
+                <div id="chat-history" class="chat-history" role="log" aria-live="polite" hidden></div>
+                <form id="chat-form" class="chat-composer">
                   <label for="agent-prompt">Ask your career agent</label>
                   <div class="composer-field">
-                    <textarea id="agent-prompt" rows="2" placeholder="Find Go jobs matching my experience…" disabled></textarea>
-                    <button type="button" class="send-button" aria-label="Send message (planned)" disabled>↑</button>
+                    <textarea id="agent-prompt" rows="2" placeholder="Find Go jobs matching my experience…" maxlength="2500" disabled></textarea>
+                    <button id="chat-send" type="submit" class="send-button" aria-label="Send message" disabled>↑</button>
                   </div>
-                  <p class="muted">Messaging will be enabled when the AI service is integrated.</p>
-                </div>
+                  <label id="resume-consent-label" class="check-label" hidden><input id="resume-consent" type="checkbox"> Let the configured AI provider read my stored resume for this message</label>
+                  <p id="chat-status" class="muted" role="status" aria-live="polite">AI chat requires server configuration. Recent chat history goes to the configured provider when you send a message.</p>
+                  <button id="clear-chat" type="button" class="secondary" hidden>Clear stored conversation</button>
+                </form>
               </section>
               <section class="panel activity-panel" aria-labelledby="activity-title">
-                <header class="panel-header"><div><h3 id="activity-title">Activity</h3><p class="muted">This session</p></div><span class="tag">Session only</span></header>
+                <header class="panel-header"><div><h3 id="activity-title">Activity</h3><p class="muted">Session activity</p></div><span class="tag">Real events</span></header>
                 <ol id="activity-list" class="activity-list" aria-live="polite"></ol>
+                <div id="persistent-activity" class="persistent-activity" hidden><h3>Discovery history</h3><div id="agent-runs"></div></div>
                 <div class="phase-line"><span class="muted">Development phase</span><strong id="phase"></strong></div>
               </section>
             </div>
@@ -114,6 +124,11 @@
           <div id="job-finder" hidden>
             <section id="opportunities-view" hidden aria-labelledby="jobs-title">
               <div class="intro"><div><h2 id="jobs-title" tabindex="-1">Opportunities</h2><p class="muted">Manual discovery from configured employer boards. Go backend roles, 2–3 years of experience, last 72 hours.</p></div><span class="tag">Manual search</span></div>
+              <section id="advanced-jobs" class="panel" hidden>
+                <div class="panel-header"><div><h3>Discovered opportunities</h3><p class="muted">Latest completed discovery run. Dates and coverage are shown as supplied by each source.</p></div><button id="refresh-career" class="secondary" type="button">Refresh</button></div>
+                <p id="discovery-status" class="muted" role="status"></p><p id="advanced-action-status" class="muted" role="status"></p>
+                <div id="discovered-jobs" class="job-list"></div>
+              </section>
               <div class="panel search-panel">
                 <form id="job-search-form">
                   <div class="job-filters">
@@ -133,13 +148,44 @@
             </section>
           </div>
 
+          <section id="sources-view" hidden aria-labelledby="sources-title">
+            <div class="intro"><div><h2 id="sources-title" tabindex="-1">Sources &amp; schedule</h2><p class="muted">Add boards linked from official employer career pages. Verification checks the public API, not the employer's ownership.</p></div></div>
+            <section class="panel">
+              <h3>Employer boards</h3>
+              <form id="source-form" class="career-form">
+                <div class="job-filters"><div><label for="source-company">Company</label><input id="source-company" required maxlength="100"></div><div><label for="source-provider">Provider</label><select id="source-provider"><option value="ashby">Ashby</option><option value="greenhouse">Greenhouse</option><option value="lever">Lever</option><option value="lever-eu">Lever EU</option></select></div><div><label for="source-slug">Board slug</label><input id="source-slug" required maxlength="80" placeholder="company-name"></div></div>
+                <label class="check-label"><input id="source-confirm" type="checkbox" required> I verified this board belongs to the employer and may be used.</label>
+                <button id="source-submit" type="submit">Verify and add source</button>
+              </form>
+              <p id="source-status" class="muted" role="status"></p><div id="source-list" class="source-list"></div>
+            </section>
+            <section class="panel career-spaced">
+              <h3>Discovery preferences</h3>
+              <form id="discovery-form" class="career-form">
+                <div class="job-filters"><div><label for="filter-location">Location</label><input id="filter-location" maxlength="100"></div><div><label for="filter-workplace">Workplace</label><select id="filter-workplace"><option value="">Any</option><option>Remote</option><option>Hybrid</option><option value="OnSite">On-site</option></select></div></div>
+                <div class="job-filters"><div><label for="filter-min">Minimum years</label><input id="filter-min" type="number" min="0" max="20" value="2" required></div><div><label for="filter-max">Maximum years</label><input id="filter-max" type="number" min="0" max="20" value="3" required></div><div><label for="filter-hours">Posting age (hours)</label><input id="filter-hours" type="number" min="1" max="720" value="72" required></div></div>
+                <label class="check-label"><input id="filter-unknown" type="checkbox"> Include unknown posting dates or recent update dates (clearly labelled)</label>
+                <button id="run-discovery" type="submit">Queue discovery now</button>
+                <label class="check-label"><input id="schedule-enabled" type="checkbox"> Enable recurring discovery</label>
+                <div><label for="schedule-hours">Interval (hours)</label><input id="schedule-hours" type="number" min="6" max="168" value="24" required></div>
+                <button id="save-schedule" class="secondary" type="button">Save schedule</button>
+              </form><p id="schedule-summary" class="muted"></p><p id="schedule-status" class="muted" role="status"></p>
+            </section>
+          </section>
+
+          <section id="resume-view" hidden aria-labelledby="resume-title">
+            <div class="intro"><div><h2 id="resume-title" tabindex="-1">Resume</h2><p class="muted">Store your actual experience privately. Review extracted text before saving. The provider receives resume text only when you approve access in chat.</p></div></div>
+            <div class="panel career-form"><label for="resume-pdf">Extract text from PDF (up to 2 MB)</label><input id="resume-pdf" type="file" accept="application/pdf,.pdf"><button id="extract-resume" type="button" class="secondary">Extract PDF</button><label for="resume-text">Resume text</label><textarea id="resume-text" rows="12" maxlength="20000" placeholder="Paste your resume if PDF extraction is unavailable."></textarea><button id="save-resume" type="button">Save resume text</button><p id="resume-status" class="muted" role="status"></p></div>
+          </section>
+
           <section id="applications-view" hidden aria-labelledby="applications-title">
-            <div class="intro"><div><h2 id="applications-title" tabindex="-1">Applications</h2><p class="muted">Track your progress from shortlist to interview.</p></div><span class="tag">Planned</span></div>
-            <div class="panel tracker-panel">
+            <div class="intro"><div><h2 id="applications-title" tabindex="-1">Applications</h2><p class="muted">Track your progress from shortlist to interview.</p></div><span id="tracker-tag" class="tag">Manual approval</span></div>
+            <div id="tracker-placeholder" class="panel tracker-panel">
               <h3>Application tracker is not connected yet.</h3>
               <p class="muted">No applications are submitted or tracked by the agent today. The planned tracker will show each application's progress.</p>
               <div class="tracker-stages"><span>Shortlisted</span><span>Applied</span><span>Interview</span><span>Outcome</span></div>
             </div>
+            <div id="application-board" class="panel" hidden><p class="muted">Review and approve locally. Apply on the employer website yourself; marking applied records your action only.</p><p id="application-status" class="muted" role="status"></p><div id="application-list" class="job-list"></div></div>
           </section>
         </div>
       </div>

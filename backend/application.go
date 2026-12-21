@@ -7,6 +7,7 @@ import (
 	"os"
 	"time"
 
+	"portfolio/career"
 	"portfolio/database"
 	"portfolio/services"
 
@@ -29,12 +30,17 @@ func Run() {
 		defer pool.Close()
 	}
 
+	workerCtx, stopWorker := context.WithCancel(context.Background())
+	defer stopWorker()
+	careerService := career.New(pool)
+	go careerService.RunWorker(workerCtx)
+
 	server := &http.Server{
 		Addr:              ":" + port,
-		Handler:           newRouter(services.SendContact, pool),
+		Handler:           newRouterWithCareer(services.SendContact, pool, careerService),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      20 * time.Second,
+		WriteTimeout:      40 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
 
