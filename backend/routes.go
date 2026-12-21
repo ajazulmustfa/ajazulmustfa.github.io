@@ -109,4 +109,3 @@ func (h *siteHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	h.files.ServeHTTP(w, r)
 }
-
