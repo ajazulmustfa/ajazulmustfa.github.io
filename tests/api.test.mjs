@@ -169,6 +169,8 @@ test("agent UI reveals dashboard only after an admin response and clears it on l
     addEventListener(name, handler) { pageEvents[name] = handler; },
   };
   let allowAdmin = false;
+  let allowRenewal = true;
+  const renewal = "r".repeat(66);
   let expiresIn = 0;
   let phase = 1;
   let saved = [];
@@ -178,7 +180,15 @@ test("agent UI reveals dashboard only after an admin response and clears it on l
   const calls = [];
   globalThis.fetch = async function mockDashboardAPI(url, options) {
     calls.push(url);
-    if (url.endsWith("/login")) return Response.json({ access_token: "test-token", expires_in: expiresIn });
+    if (url.endsWith("/tab/login")) return Response.json({access_token:"test-token", expires_in:expiresIn, refresh_token:renewal, session_expires_in:86400});
+    if (url.endsWith("/tab/refresh")) {
+      assert.equal(options.headers.Authorization, "Bearer " + renewal);
+      return allowRenewal ? Response.json({access_token:"test-token",expires_in:900}) : new Response("{}",{status:401});
+    }
+    if (url.endsWith("/tab/logout")) {
+      assert.equal(options.headers.Authorization, "Bearer " + renewal);
+      return new Response(null,{status:204});
+    }
     if (url.endsWith("/me")) return Response.json({ email: "admin@example.com", role: "admin" });
     if (url.endsWith("/agent")) {
       assert.equal(element("dashboard").hidden, true);
@@ -208,7 +218,7 @@ test("agent UI reveals dashboard only after an admin response and clears it on l
   await submit(event);
   assert.equal(element("dashboard").hidden, true);
   assert.equal(element("status").textContent, "Invalid session response.");
-  assert.deepEqual(calls, ["/api/v1/auth/login"]);
+  assert.deepEqual(calls, ["/api/v1/auth/tab/login"]);
   expiresIn = 900;
   await submit(event);
   assert.equal(element("dashboard").hidden, true);
@@ -233,7 +243,8 @@ test("agent UI reveals dashboard only after an admin response and clears it on l
   assert.equal(storedSession.token, "test-token");
   assert.ok(storedSession.expiresAt > Date.now());
   assert.ok(storedSession.expiresAt <= Date.now() + 900000);
-  assert.deepEqual(Object.keys(storedSession).sort(), ["expiresAt", "token"]);
+  assert.deepEqual(Object.keys(storedSession).sort(), ["expiresAt", "refreshToken", "sessionExpiresAt", "token"]);
+  assert.equal(storedSession.refreshToken, renewal);
   // Back/forward restoration and reload must not show cached private data or
   // resend passwords. The original expiration remains unchanged.
   pageEvents.pagehide();
@@ -244,6 +255,7 @@ test("agent UI reveals dashboard only after an admin response and clears it on l
   assert.equal(element("dashboard").hidden, false);
   assert.deepEqual(calls.slice(beforeRestore), ["/api/v1/auth/me", "/api/v1/admin/agent"]);
   assert.deepEqual(JSON.parse(tabStorage.get(sessionKey)), storedSession);
+  assert.equal(element("applications-view").hidden, false);
   await element("logout-button").events.click();
   assert.equal(tabStorage.has(sessionKey), false);
   assert.equal(element("dashboard").hidden, true);
@@ -252,7 +264,7 @@ test("agent UI reveals dashboard only after an admin response and clears it on l
   assert.equal(element("activity-list").children.length, 0);
   assert.equal(element("applications-view").hidden, true);
   assert.equal(element("sidebar-toggle").attributes["aria-expanded"], "true");
-  assert.equal(calls.at(-1), "/api/v1/auth/logout");
+  assert.equal(calls.at(-1), "/api/v1/auth/tab/logout");
 
   phase = 2;
   await submit(event);
@@ -292,6 +304,23 @@ test("agent UI reveals dashboard only after an admin response and clears it on l
     assert.equal(tabStorage.has(sessionKey), false);
     assert.equal(calls.length, count);
   }
+  // Expired access token is renewed in the same tab, without resending the password.
+  const sessionExpiresAt = Date.now() + 3600000;
+  tabStorage.set(sessionKey, JSON.stringify({token:"expired-test-token",expiresAt:Date.now()-1,refreshToken:renewal,sessionExpiresAt}));
+  tabStorage.set("id7m.admin.view.v1","saved-view");
+  const beforeRenew = calls.length;
+  await pageEvents.pageshow({persisted:true});
+  assert.equal(element("dashboard").hidden, false);
+  assert.equal(element("saved-view").hidden, false);
+  assert.equal(calls[beforeRenew], "/api/v1/auth/tab/refresh");
+  assert.equal(JSON.parse(tabStorage.get(sessionKey)).sessionExpiresAt,sessionExpiresAt);
+  await element("logout-button").events.click();
+  allowRenewal = false;
+  tabStorage.set(sessionKey, JSON.stringify({token:"expired-test-token",expiresAt:Date.now()-1,refreshToken:renewal,sessionExpiresAt}));
+  await pageEvents.pageshow({persisted:true});
+  assert.equal(element("dashboard").hidden,true);
+  assert.equal(tabStorage.has(sessionKey),false);
+
   // A server rejection on restoration must clear the token and hide data.
   tabStorage.set(sessionKey, JSON.stringify({token:"test-token",expiresAt:Date.now()+60000}));
   allowAdmin = false;
@@ -489,4 +518,24 @@ test("job finder clears results and ignores an outstanding response when signed 
   assert.equal(element("job-results").children.length, 0);
   assert.equal(element("saved-results").children.length, 0);
   assert.equal(element("job-status").textContent, "");
+});
+
+test("tab login falls back only when the older backend lacks the route", async function testLegacyTabLogin() {
+  globalThis.window = {PORTFOLIO_API_BASE:"/api/v1",location:{protocol:"http:",hostname:"localhost"}};
+  const calls = [];
+  globalThis.fetch = async function legacyLogin(url) {
+    calls.push(url);
+    return url.endsWith("/tab/login") ? new Response("{}",{status:404}) : Response.json({access_token:"old-token",expires_in:900});
+  };
+  const api = await import("../frontend/js/agent-api.js?legacy-tab");
+  const response = await api.tabLogin("admin@example.test","test-password");
+  assert.equal(response.access_token,"old-token");
+  assert.deepEqual(calls,["/api/v1/auth/tab/login","/api/v1/auth/login"]);
+  calls.length = 0;
+  globalThis.fetch = async function rejectLogin(url) {
+    calls.push(url);
+    return new Response("{}",{status:401});
+  };
+  await assert.rejects(api.tabLogin("admin@example.test","bad-password"),/Invalid credentials/);
+  assert.deepEqual(calls,["/api/v1/auth/tab/login"]);
 });

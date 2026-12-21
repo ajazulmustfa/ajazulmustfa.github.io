@@ -251,3 +251,66 @@ func TestAuthorizationCORS(t *testing.T) {
 		t.Fatalf("admin preflight HTTP %d: %v", response.Code, response.Header())
 	}
 }
+
+func TestRenewableTabSession(t *testing.T) {
+	configureAuth(t)
+	router := NewRouter(fakeSender)
+	body, _ := json.Marshal(models.LoginRequest{Email: testEmail, Password: testPassword})
+	result := authRequest(router, http.MethodPost, "/api/v1/auth/tab/login", "", string(body))
+	if result.Code != http.StatusOK {
+		t.Fatalf("tab login HTTP %d", result.Code)
+	}
+	var session models.TokenResponse
+	if err := json.Unmarshal(result.Body.Bytes(), &session); err != nil {
+		t.Fatal(err)
+	}
+	if session.AccessToken == "" || session.ExpiresIn != 900 || session.SessionExpiresIn != 86400 || session.RefreshToken == "" {
+		t.Fatal("unexpected tab session")
+	}
+	if result := authRequest(router, http.MethodGet, "/api/v1/admin/overview", session.RefreshToken, ""); result.Code != http.StatusUnauthorized {
+		t.Fatal("renewal secret accepted as access JWT")
+	}
+	result = authRequest(router, http.MethodPost, "/api/v1/auth/tab/refresh", session.RefreshToken, "")
+	if result.Code != http.StatusOK {
+		t.Fatalf("refresh HTTP %d", result.Code)
+	}
+	var refreshed models.TokenResponse
+	if err := json.Unmarshal(result.Body.Bytes(), &refreshed); err != nil {
+		t.Fatal(err)
+	}
+	if refreshed.AccessToken == "" || refreshed.AccessToken == session.AccessToken || refreshed.RefreshToken != "" {
+		t.Fatal("unexpected renewal response")
+	}
+	if result := authRequest(router, http.MethodGet, "/api/v1/admin/overview", refreshed.AccessToken, ""); result.Code != http.StatusOK {
+		t.Fatal("refreshed JWT rejected")
+	}
+	if result := authRequest(router, http.MethodPost, "/api/v1/auth/tab/logout", session.RefreshToken, ""); result.Code != http.StatusNoContent {
+		t.Fatal("tab logout failed")
+	}
+	for _, token := range []string{session.AccessToken, refreshed.AccessToken} {
+		if result := authRequest(router, http.MethodGet, "/api/v1/admin/overview", token, ""); result.Code != http.StatusUnauthorized {
+			t.Fatal("tab-family JWT not revoked")
+		}
+	}
+	if result := authRequest(router, http.MethodPost, "/api/v1/auth/tab/refresh", session.RefreshToken, ""); result.Code != http.StatusUnauthorized {
+		t.Fatal("revoked renewal succeeded")
+	}
+}
+
+func TestTabAbsoluteExpiry(t *testing.T) {
+	configureAuth(t)
+	auth, err := AuthFromEnv()
+	if err != nil { t.Fatal(err) }
+	session, err := auth.TabLogin(models.LoginRequest{Email: testEmail, Password: testPassword})
+	if err != nil { t.Fatal(err) }
+	id, _, _ := strings.Cut(session.RefreshToken, ".")
+	record := auth.tabSessions[id]
+	record.expires = time.Now().Add(-time.Second)
+	auth.tabSessions[id] = record
+	if _, err := auth.RefreshTab(session.RefreshToken); err == nil {
+		t.Fatal("expired tab session renewed")
+	}
+	if _, err := auth.Verify(session.AccessToken); err == nil {
+		t.Fatal("expired tab-family JWT accepted")
+	}
+}

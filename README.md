@@ -106,16 +106,19 @@ HTTPS API URL. Allow `https://ajazul.is-a.dev` (and the GitHub Pages origin
 if needed) in the backend's `CONTACT_ALLOWED_ORIGIN` environment variable.
 When the API URL is absent or insecure the sign-in button stays disabled.
 
-Only the public API URL belongs in frontend configuration. After successful
-admin verification, the short-lived JWT and its original expiration are kept
-in tab-scoped session storage so a reload can restore the session. No password,
-refresh token, private response or token in local storage or the URL is stored.
-Every restoration rechecks identity and the protected admin endpoint before
-showing private data. Refreshing does not extend the 15-minute lifetime.
-Signing out, failed verification and expiry clear the stored token. If logout
-fails, the browser cannot guarantee server-side revocation. Session storage
-is accessible to same-origin JavaScript, so this trades some XSS protection
-for reload convenience; use a trusted device and sign out when finished.
-If storage is unavailable, sign-in still works but is memory-only. No credentials
-or private API responses are included in Pages snapshots. The static login
-page itself is public; actual dashboard access is enforced by Go.
+Only the public API URL belongs in frontend configuration. The admin dashboard
+stores a short-lived access JWT, a server-verified tab renewal secret (when the
+new backend supports it), original expiry, and selected navigation section in
+tab-scoped session storage. Reload revalidates the admin identity before
+rendering the same available section. The new tab session automatically renews
+15-minute access JWTs for at most 24 hours; older backends fall back to their
+existing 15-minute login. Logout revokes the entire server-side tab session.
+Tab closure normally discards browser session storage; browser session restore
+or tab duplication may preserve/copy it, and closure is not server-side logout.
+The server stores only renewal-secret hashes in memory, invalidating tab sessions
+on restart. Session storage is accessible to same-origin scripts; a compromised
+origin can steal the renewal credential. Use a trusted device and explicitly
+log out when finished. Passwords and tokens are not saved in local storage or
+URLs. A network failure hides private data without clearing a still-valid
+session; reload to retry. No credentials or private API responses are included
+in Pages snapshots. The login page is public; access is enforced by Go.

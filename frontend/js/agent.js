@@ -13,7 +13,11 @@ const status = document.getElementById("status");
 
 const sessionStorageKey = "id7m.admin.session.v1";
 const maxSessionMilliseconds = 15 * 60 * 1000;
+const maxTabMilliseconds = 24 * 60 * 60 * 1000;
+const viewStorageKey = "id7m.admin.view.v1";
 let accessToken = "";
+let activeSession = null;
+let renewPromise = null;
 let expiryTimer;
 let sessionVersion = 0;
 let sidebarCollapsed = false;
@@ -41,9 +45,20 @@ function showSection(view, focusHeading = true) {
 
 function navigateTo(view) {
   if (dashboardPanel.hidden) return;
-  if ((view === "opportunities-view" || view === "saved-view") &&
-      document.getElementById("job-finder").hidden) return;
+  if (!availableView(view)) return;
   showSection(view);
+  try { window.sessionStorage.setItem(viewStorageKey, view); } catch { /* optional storage */ }
+}
+
+function availableView(view) {
+  const section = sections.find(function matchSection(section) { return section.view === view; });
+  return Boolean(section && !document.getElementById(section.nav).hidden);
+}
+
+function restoreView() {
+  let view = "agent-view";
+  try { view = window.sessionStorage.getItem(viewStorageKey) || view; } catch { /* optional storage */ }
+  showSection(availableView(view) ? view : "agent-view", false);
 }
 
 function setSidebar(collapsed) {
@@ -102,12 +117,15 @@ function showStatus(message) {
 // Keep only an already verified, short-lived bearer token in this tab's storage.
 // Storage can be unavailable in privacy-restricted browsers; sign-in still works.
 function forgetStoredSession() {
-  try { window.sessionStorage.removeItem(sessionStorageKey); } catch { /* optional storage */ }
+  try {
+    window.sessionStorage.removeItem(sessionStorageKey);
+    window.sessionStorage.removeItem(viewStorageKey);
+  } catch { /* optional storage */ }
 }
 
-function rememberSession(token, expiresAt) {
+function rememberSession(session) {
   try {
-    window.sessionStorage.setItem(sessionStorageKey, JSON.stringify({ token, expiresAt }));
+    window.sessionStorage.setItem(sessionStorageKey, JSON.stringify(session));
   } catch { /* page-memory session continues */ }
 }
 
@@ -116,9 +134,14 @@ function readStoredSession() {
     const raw = window.sessionStorage.getItem(sessionStorageKey);
     if (!raw) return null;
     const session = JSON.parse(raw);
+    const now = Date.now();
+    const renewable = session && typeof session.refreshToken === "string" &&
+      session.refreshToken.length === 66 && Number.isFinite(session.sessionExpiresAt) &&
+      session.sessionExpiresAt > now && session.sessionExpiresAt <= now + maxTabMilliseconds;
     if (!session || typeof session.token !== "string" || !session.token ||
         session.token.length > 4096 || !Number.isFinite(session.expiresAt) ||
-        session.expiresAt <= Date.now() || session.expiresAt > Date.now() + maxSessionMilliseconds) {
+        session.expiresAt > now + maxSessionMilliseconds ||
+        (!renewable && (session.refreshToken || session.expiresAt <= now))) {
       forgetStoredSession();
       return null;
     }
@@ -137,6 +160,8 @@ function clearSession(message, preserveStoredSession = false) {
   document.getElementById("nav-sources").hidden = true;
   document.getElementById("nav-resume").hidden = true;
   accessToken = "";
+  activeSession = null;
+  renewPromise = null;
   clearTimeout(expiryTimer);
   form.reset();
   document.getElementById("identity").textContent = "";
@@ -173,12 +198,15 @@ function renderDashboard(user, data) {
   showSection("agent-view", false);
   setJobNavigation(data.phase >= 2);
   recordActivity("Signed in securely.");
-  if (data.phase >= 2) openJobFinder(accessToken, recordActivity);
+  const version = sessionVersion;
+  function tokenProvider() { return getSessionToken(version); }
+  if (data.phase >= 2) openJobFinder(tokenProvider, recordActivity);
   if (data.phase >= 3) {
     document.getElementById("nav-sources").hidden = false;
     document.getElementById("nav-resume").hidden = false;
-    openCareer(accessToken, navigateTo.bind(null,"agent-view"));
+    openCareer(tokenProvider, navigateTo.bind(null,"agent-view"));
   }
+  restoreView();
   document.getElementById("dashboard-title").focus();
   showStatus("");
 }
@@ -197,22 +225,103 @@ function createModuleCard(item) {
   return card;
 }
 
-function startSession(token, expiresAt) {
-  const remaining = expiresAt - Date.now();
-  if (remaining <= 0) {
-    expireSession();
-    return false;
+function validToken(response) {
+  return response && typeof response.access_token === "string" && response.access_token &&
+    response.access_token.length <= 4096 && Number.isFinite(response.expires_in) && response.expires_in > 0;
+}
+
+function sessionFromLogin(response, startedAt) {
+  if (!validToken(response)) throw new Error("Invalid session response.");
+  const session = { token: response.access_token, expiresAt: startedAt + Math.min(response.expires_in * 1000, maxSessionMilliseconds) };
+  if (response.refresh_token !== undefined) {
+    if (typeof response.refresh_token !== "string" || response.refresh_token.length !== 66 ||
+        !Number.isFinite(response.session_expires_in) || response.session_expires_in <= 0) throw new Error("Invalid tab session response.");
+    session.refreshToken = response.refresh_token;
+    session.sessionExpiresAt = startedAt + Math.min(response.session_expires_in * 1000, maxTabMilliseconds);
   }
-  accessToken = token;
+  return session;
+}
+
+function scheduleSession(version, retryDelay) {
   clearTimeout(expiryTimer);
-  expiryTimer = setTimeout(expireSession, remaining);
-  return true;
+  if (!activeSession || version !== sessionVersion) return;
+  const now = Date.now();
+  const end = activeSession.refreshToken ? activeSession.sessionExpiresAt : activeSession.expiresAt;
+  if (end <= now) { expireSession(); return; }
+  const delay = activeSession.refreshToken && end - now > 60000
+    ? Math.min(end - now, retryDelay ?? Math.max(1000, activeSession.expiresAt - now - 60000))
+    : end - now;
+  expiryTimer = setTimeout(function sessionTimer() {
+    if (version !== sessionVersion || !activeSession) return;
+    if (!activeSession.refreshToken || Date.now() >= activeSession.sessionExpiresAt) {
+      expireSession();
+      return;
+    }
+    getSessionToken(version).then(function reschedule() {
+      if (version === sessionVersion && activeSession) scheduleSession(version);
+    }).catch(function retry(error) {
+      if (version === sessionVersion && activeSession && error.status !== 401 && error.status !== 403) scheduleSession(version, 30000);
+    });
+  }, delay);
+}
+
+function installSession(session, version) {
+  activeSession = session;
+  accessToken = session.token;
+  scheduleSession(version);
+}
+
+async function renewSession(version) {
+  if (renewPromise) return renewPromise;
+  const session = activeSession;
+  if (!session?.refreshToken || session.sessionExpiresAt <= Date.now()) {
+    expireSession();
+    throw new Error("Session expired. Please sign in again.");
+  }
+  const startedAt = Date.now();
+  async function refresh() {
+    try {
+      const response = await api.refreshTab(session.refreshToken);
+      if (version !== sessionVersion) throw new Error("Session closed.");
+      if (!validToken(response)) throw new Error("Invalid session response.");
+      const expiresAt = Math.min(session.sessionExpiresAt, startedAt + Math.min(response.expires_in * 1000, maxSessionMilliseconds));
+      if (expiresAt <= Date.now()) { expireSession(); throw new Error("Session expired."); }
+      installSession({ ...session, token: response.access_token, expiresAt }, version);
+      rememberSession(activeSession);
+      return accessToken;
+    } catch (error) {
+      if (version === sessionVersion && (error.status === 401 || error.status === 403)) expireSession();
+      throw error;
+    } finally {
+      if (version === sessionVersion) renewPromise = null;
+    }
+  }
+  renewPromise = refresh();
+  return renewPromise;
+}
+
+async function getSessionToken(version) {
+  if (version !== sessionVersion || !activeSession) throw new Error("Session closed.");
+  const now = Date.now();
+  if (activeSession.refreshToken && activeSession.sessionExpiresAt > now) {
+    if (activeSession.expiresAt <= now || (activeSession.expiresAt - now <= 60000 && activeSession.sessionExpiresAt - now > 60000)) return renewSession(version);
+    return activeSession.token;
+  }
+  if (activeSession.expiresAt <= now || activeSession.refreshToken) {
+    expireSession();
+    throw new Error("Session expired. Please sign in again.");
+  }
+  return activeSession.token;
 }
 
 async function verifySession(token, version) {
   const user = await api.identity(token);
   if (version !== sessionVersion) return null;
-  if (user.role !== "admin") throw new Error("Administrator access required.");
+  if (user.role !== "admin") {
+    const error = new Error("Administrator access required.");
+    error.status = 403;
+    throw error;
+  }
   const data = await api.dashboard(token);
   if (version !== sessionVersion) return null;
   return { user, data };
@@ -221,6 +330,7 @@ async function verifySession(token, version) {
 async function signIn(event) {
   event.preventDefault();
   if (!api.agentAPIAvailable || loginButton.disabled) return;
+  forgetStoredSession();
   loginButton.disabled = true;
   showStatus("Signing in…");
   const version = ++sessionVersion;
@@ -228,18 +338,13 @@ async function signIn(event) {
   const enteredPassword = password.value;
   password.value = "";
   try {
-    const session = await api.login(email.value, enteredPassword);
+    const response = await api.tabLogin(email.value, enteredPassword);
     if (version !== sessionVersion) return;
-    if (typeof session.access_token !== "string" || !session.access_token || session.access_token.length > 4096 ||
-        !Number.isFinite(session.expires_in) || session.expires_in <= 0) {
-      throw new Error("Invalid session response.");
-    }
-    const expiresAt = startedAt + Math.min(session.expires_in * 1000, maxSessionMilliseconds);
-    if (!startSession(session.access_token, expiresAt)) return;
-    const verified = await verifySession(session.access_token, version);
-    if (!verified) return;
-    if (Date.now() >= expiresAt) { expireSession(); return; }
-    rememberSession(session.access_token, expiresAt);
+    installSession(sessionFromLogin(response, startedAt), version);
+    const token = await getSessionToken(version);
+    const verified = await verifySession(token, version);
+    if (!verified || version !== sessionVersion) return;
+    rememberSession(activeSession);
     form.reset();
     renderDashboard(verified.user, verified.data);
   } catch (error) {
@@ -255,33 +360,41 @@ async function restoreSession() {
   const session = readStoredSession();
   if (!session) return;
   loginButton.disabled = true;
+  loginPanel.hidden = true;
   showStatus("Restoring session…");
   const version = ++sessionVersion;
   try {
-    if (!startSession(session.token, session.expiresAt)) return;
-    const verified = await verifySession(session.token, version);
-    if (!verified) return;
-    if (Date.now() >= session.expiresAt) { expireSession(); return; }
+    // Delay scheduling until verification so a reload and timer cannot race.
+    activeSession = session;
+    accessToken = session.token;
+    const token = await getSessionToken(version);
+    const verified = await verifySession(token, version);
+    if (!verified || version !== sessionVersion) return;
+    scheduleSession(version);
     form.reset();
     renderDashboard(verified.user, verified.data);
   } catch (error) {
-    if (version === sessionVersion) clearSession(error.message || "Unable to restore session.");
+    if (version !== sessionVersion) return;
+    if (error.status === 401 || error.status === 403 || !activeSession) {
+      clearSession(error.message || "Unable to restore session.");
+    } else {
+      clearSession("Unable to verify session. Refresh to retry or sign in again.", true);
+    }
   }
 }
 
 async function signOut() {
-  if (!accessToken) return;
-  const token = accessToken;
+  if (!activeSession) return;
+  const session = activeSession;
   clearSession("Signing out…");
   loginButton.disabled = true;
   const version = sessionVersion;
   try {
-    await api.logout(token);
+    if (session.refreshToken) await api.endTab(session.refreshToken);
+    else await api.logout(session.token);
     if (version === sessionVersion) showStatus("Signed out.");
   } catch {
-    if (version === sessionVersion) {
-      showStatus("Local session cleared. Server logout could not be confirmed.");
-    }
+    if (version === sessionVersion) showStatus("Local session cleared. Server logout could not be confirmed.");
   } finally {
     if (version === sessionVersion) loginButton.disabled = !api.agentAPIAvailable;
   }
