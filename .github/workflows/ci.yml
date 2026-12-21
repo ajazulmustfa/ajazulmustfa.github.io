@@ -56,7 +56,9 @@ jobs:
             node --check "$file"
           done
       - name: Test frontend API client
-        run: node --test tests/api.test.mjs tests/voice.test.mjs
+        run: node --test tests/api.test.mjs tests/voice.test.mjs tests/avatar-local.test.mjs
+      - name: Test local avatar bridge (mock renderer)
+        run: python3 -m unittest discover -s local-avatar -p "test_*.py"
   agent-browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 8

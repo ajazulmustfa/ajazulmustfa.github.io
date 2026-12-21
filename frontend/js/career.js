@@ -1,5 +1,6 @@
 import * as api from "./agent-api.js";
 import { resetVoice, speakNewReply } from "./voice.js";
+import { resetAvatar, renderNewAvatarReply } from "./avatar-local.js";
 
 let token = "";
 let generation = 0;
@@ -27,6 +28,7 @@ function button(value, handler) {
 
 export function clearCareer() {
   resetVoice();
+  resetAvatar();
   generation++;
   token = "";
   clearInterval(polling);
@@ -307,7 +309,7 @@ async function sendChat(event) {
     renderMessages(messages);
     el("agent-prompt").value = "";
     text("chat-status","AI response received. Verify factual claims before using drafts.");
-    speakNewReply(messages);
+    if (!renderNewAvatarReply(messages)) speakNewReply(messages);
   } catch (error) { if (current === generation) text("chat-status",error.message); }
   finally {
     if (current === generation) {

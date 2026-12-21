@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https: http://127.0.0.1:8766; media-src 'self' blob:; base-uri 'none'; form-action 'none'">
   <title>ID7M — Private AI Career Agent</title>
   <link rel="icon" href="../favicon.svg">
   <link rel="stylesheet" href="../css/agent.css">
@@ -99,6 +99,7 @@
               <div class="portrait-stage">
                 <img class="ai-portrait" src="../assets/id7m-avatar.webp" alt="ID7M's fictional female AI avatar" width="800" height="800">
                 <div class="portrait-frame" aria-hidden="true"></div>
+                <video id="avatar-video" class="avatar-video" controls playsinline preload="none" aria-label="Locally generated talking avatar" hidden></video>
                 <div class="voice-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
               </div>
               <div class="voice-controls">
@@ -125,6 +126,19 @@
                   <div class="voice-transcript-field"><input id="voice-transcript" type="text" maxlength="2500" autocomplete="off" placeholder="Your words appear here…"><button id="voice-use" class="secondary" type="button" disabled>Continue</button></div>
                 </div>
                 <p class="voice-status" id="voice-status" role="status" aria-live="polite">Voice is ready when supported by your browser.</p>
+                <details class="local-avatar-controls">
+                  <summary>Advanced talking avatar · local MuseTalk</summary>
+                  <p class="muted">Start the renderer on your Windows GPU computer and paste its temporary token. A reply is rendered into a talking video, then played when ready.</p>
+                  <label for="avatar-token">Local renderer token</label>
+                  <input type="password" id="avatar-token" autocomplete="off" maxlength="100" placeholder="Token shown in local terminal">
+                  <label class="check-label"><input type="checkbox" id="avatar-auto"> Render new AI replies automatically on this computer</label>
+                  <div class="voice-actions">
+                    <button type="button" id="avatar-test" class="secondary">Test talking avatar</button>
+                    <button type="button" id="avatar-reply" class="secondary">Animate last reply</button>
+                    <button type="button" id="avatar-stop" class="secondary" disabled>Stop</button>
+                  </div>
+                  <p id="avatar-status" class="muted" role="status" aria-live="polite">Local rendering is optional. No paid service is configured.</p>
+                </details>
                 <p class="voice-privacy muted">Mic access is optional. Your browser may process audio and spoken replies through its speech service. Nothing is submitted to the AI until you press Send.</p>
               </div>
             </section>
