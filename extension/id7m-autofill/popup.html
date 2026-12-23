@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ID7M Application Autofill</title>
+<style>
+:root { color-scheme: dark; font: 14px system-ui,sans-serif; background:#101b29; color:#eaf5ff; }
+body { margin:0; padding:18px; min-width:340px; max-width:380px; }
+h1 { margin:0 0 5px; font-size:21px; } p { margin:8px 0; line-height:1.45; color:#acc5d8; }
+form { display:grid; gap:9px; } label { display:grid; gap:4px; }
+input:not([type=checkbox]) { box-sizing:border-box; width:100%; background:#0c1520; color:inherit; padding:8px; border:1px solid #415e72; border-radius:6px; font:inherit; }
+button { border:1px solid #577b8d; padding:9px 12px; border-radius:7px; color:inherit; font:inherit; background:#263d50; cursor:pointer; }
+button:disabled { opacity:.5; cursor:default; }
+#fill { background:#9ae5f4; color:#0c2330; font-weight:700; }
+.row { display:flex; gap:8px; } .row>* { flex:1; }
+.check { display:flex; align-items:flex-start; gap:8px; } #status { overflow-wrap:anywhere; }
+hr { border:0; border-top:1px solid #415e72; margin:14px 0; }
+</style>
+</head>
+<body>
+<h1>ID7M Autofill</h1>
+<p>Fill basic applicant details only on an official job form where you may use autofill. Review all fields and submit yourself.</p>
+<form id="profile">
+<div class="row"><label>First name<input name="firstName" autocomplete="given-name" maxlength="100"></label><label>Last name<input name="lastName" autocomplete="family-name" maxlength="100"></label></div>
+<label>Email<input name="email" type="email" maxlength="254"></label>
+<label>Phone (include country code)<input name="phone" type="tel" maxlength="40"></label>
+<label>LinkedIn profile HTTPS URL<input name="linkedin" type="url" maxlength="500"></label>
+<label>GitHub profile HTTPS URL<input name="github" type="url" maxlength="500"></label>
+<label>Portfolio HTTPS URL<input name="website" type="url" maxlength="500"></label>
+<label>Total professional experience (years)<input name="years" type="number" min="0" max="80" step="0.1"></label>
+<div class="row"><button id="save" type="submit">Save on this device</button><button id="clear" type="button">Clear profile</button></div>
+</form>
+<p>Profile stays in this browser’s extension storage. No account or API key required. Avoid saving personal details on shared computers.</p>
+<hr>
+<p id="target">Checking active tab…</p>
+<label class="check"><input type="checkbox" id="permitted"> I checked the employer permits autofill on this form.</label>
+<div class="row"><button id="preview" type="button" disabled>Preview fields</button><button id="fill" type="button" disabled>Fill reviewed fields</button></div>
+<p id="status" role="status" aria-live="polite"></p>
+<p>Files, salary, work authorization, screening answers, agreements and CAPTCHA are manual. No automatic submission.</p>
+<script type="module" src="popup.js"></script>
+</body>
+</html>
