@@ -122,3 +122,7 @@ log out when finished. Passwords and tokens are not saved in local storage or
 URLs. A network failure hides private data without clearing a still-valid
 session; reload to retry. No credentials or private API responses are included
 in Pages snapshots. The login page is public; access is enforced by Go.
+
+### Chat-triggered job discovery
+
+In the private AI Agent, select **Allow a fresh Go job search for this message** and ask ID7M to find Go roles. The chat tool uses the current discovery filters (including dates and experience), optionally overriding one literal location or workplace from the request. It queues the same background worker as Opportunities, returns a server-generated receipt, and never submits applications or changes a schedule. Authorization resets after each message. Ask for the latest discovered jobs once the run finishes; the read tool reports latest run status and up to ten stored results. Opportunities shows the fuller result set. No matching jobs is a valid outcome; no new boards or paid services are added.
