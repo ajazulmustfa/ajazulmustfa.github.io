@@ -306,6 +306,12 @@ async function testCareerV1(page) {
   page.once("dialog", function approveStarter(dialog) { return dialog.accept(); });
   await page.locator("#add-starter-sources").click();
   await page.locator("#starter-status").filter({hasText:"8 boards verified and added"}).waitFor();
+  assert.equal(careerState.sources.length,9);
+  page.once("dialog", function approveNextBatch(dialog) { return dialog.accept(); });
+  await page.locator("#add-starter-sources").click();
+  await page.locator("#starter-status").filter({hasText:"8 boards verified and added"}).waitFor();
+  await page.locator("#source-list").getByText("Extreme Networks",{exact:true}).waitFor();
+  assert.equal(careerState.sources.length,17);
   await page.locator("#schedule-enabled").check();
   await page.locator("#save-schedule").click();
   await page.locator("#schedule-status").filter({hasText:"Schedule saved"}).waitFor();
