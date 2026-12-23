@@ -24,6 +24,7 @@ func RegisterCareer(admin *gin.RouterGroup, service *career.Service) {
 	routes.POST("/sources/remove", h.RemoveSource)
 	routes.POST("/discovery", middleware.RateLimit(6), h.Discover)
 	routes.POST("/settings", h.Settings)
+	routes.POST("/preparation", middleware.RateLimit(6), h.PreparationSettings)
 	routes.GET("/resume", h.Resume)
 	routes.POST("/resume", h.SaveResume)
 	routes.POST("/resume/pdf", middleware.RateLimit(5), h.PDF)
@@ -112,6 +113,11 @@ func (h *CareerHandler) State(c *gin.Context) {
 		careerResponse(c, nil, err)
 		return
 	}
+	preparation, err := h.service.PreparationStatus(ctx)
+	if err != nil {
+		careerResponse(c, nil, err)
+		return
+	}
 	// Descriptions are only retrieved in the AI's bounded read-only tool, not each poll.
 	for i := range jobs {
 		jobs[i].Description = ""
@@ -119,7 +125,7 @@ func (h *CareerHandler) State(c *gin.Context) {
 	for i := range apps {
 		apps[i].Job.Description = ""
 	}
-	careerResponse(c, gin.H{"sources": sources, "runs": runs, "jobs": jobs, "settings": settings, "applications": apps, "aiAvailable": h.service.AIAvailable(), "aiStatus": h.service.AIStatus(), "pdfAvailable": h.service.PDFAvailable(), "workerEnabled": h.service.WorkerEnabled(), "chatDiscoveryAvailable": h.service.WorkerEnabled() && h.service.AIAvailable()}, nil)
+	careerResponse(c, gin.H{"sources": sources, "runs": runs, "jobs": jobs, "settings": settings, "applications": apps, "preparation": preparation, "aiAvailable": h.service.AIAvailable(), "aiStatus": h.service.AIStatus(), "pdfAvailable": h.service.PDFAvailable(), "workerEnabled": h.service.WorkerEnabled(), "chatDiscoveryAvailable": h.service.WorkerEnabled() && h.service.AIAvailable()}, nil)
 }
 func (h *CareerHandler) AddSource(c *gin.Context) {
 	var input struct {
@@ -319,4 +325,14 @@ func (h *CareerHandler) SaveApplicationDraft(c *gin.Context) {
 	defer cancel()
 	value, err := h.service.SaveApplicationDraft(ctx, id, input)
 	careerResponse(c, value, err)
+}
+
+func (h *CareerHandler) PreparationSettings(c *gin.Context) {
+	var input career.PreparationSettings
+	if !decodeCareer(c, &input, 2048) {
+		return
+	}
+	ctx, cancel := careerContext(c)
+	defer cancel()
+	done(c, h.service.SavePreparationSettings(ctx, input))
 }
