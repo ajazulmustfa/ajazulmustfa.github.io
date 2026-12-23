@@ -16,7 +16,7 @@ let messages = [];
 let releaseIdentity = null;
 let identityGate = null;
 const advancedJob = { ...sample, id: 11, provider:"ashby", date:sample.publishedAt,dateKind:"published or republished" };
-const careerState = {sources:[],runs:[],jobs:[],applications:[],aiAvailable:true,pdfAvailable:false,workerEnabled:true,
+const careerState = {sources:[],runs:[],jobs:[],applications:[],aiAvailable:true,chatDiscoveryAvailable:true,pdfAvailable:false,workerEnabled:true,
   settings:{enabled:false,intervalHours:24,filters:{location:"",workplace:"",minYears:2,maxYears:3,hours:72,includeUnknownDate:false}}};
 
 function mockCareer(route,path) {
@@ -42,7 +42,17 @@ function mockCareer(route,path) {
     return {content:resume};
   } else if(path.endsWith("/messages")) {
     if(method==="POST") {
+      if (body.message === "Find Go jobs now") {
+        assert.equal(body.resumeConsent,false);
+        assert.equal(body.discovery.minYears,2);
+        assert.equal(body.discovery.maxYears,3);
+        assert.equal(body.discovery.hours,72);
+        careerState.runs.unshift({id:2,status:"queued",createdAt:sample.publishedAt,boards:0,successful:0,matches:0,warnings:[]});
+        messages.push({role:"user",content:body.message},{role:"assistant",content:"Fresh Go job search queued successfully."});
+        return messages;
+      }
       assert.equal(body.resumeConsent,true);
+      assert.equal(body.discovery,undefined);
       messages=[{role:"user",content:body.message},{role:"assistant",content:"Mock provider response for browser test."}];
     }
     return messages;
@@ -323,6 +333,11 @@ async function testCareerV1(page) {
   await page.getByText("Mock provider response for browser test.").waitFor();
   assert.equal(await page.evaluate(function reply(){return window.mockUtterance.text;}),"Mock provider response for browser test.");
   await page.locator("#voice-read").click();
+  await page.locator("#agent-prompt").fill("Find Go jobs now");
+  await page.locator("#discovery-consent").check();
+  await page.locator("#chat-send").click();
+  await page.getByText("Fresh Go job search queued successfully.").waitFor();
+  assert.equal(await page.locator("#discovery-consent").isChecked(),false);
   await page.screenshot({path:"agent-previews/v1-desktop.png",fullPage:true});
   await page.setViewportSize({width:390,height:844});
   const overflow = await page.evaluate(function findOverflow() {
