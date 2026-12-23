@@ -264,6 +264,35 @@ func TestCareerPostgres(t *testing.T) {
 	if messages, err = s.Messages(ctx); err != nil || len(messages) != 0 {
 		t.Fatal("conversation cleanup")
 	}
+	// The provider requests a fresh search. A normal chat must not queue it;
+	// the same call with explicit one-turn filters queues exactly one real run.
+	body := `{"choices":[{"message":{"role":"assistant","content":null,"tool_calls":[{"id":"queue1","type":"function","function":{"name":"queue_discovery","arguments":"{\"location\":\"India\"}"}}]}}]}`
+	s.aiClient = &http.Client{Transport: fixtureTransport{t, body, "api.groq.com"}}
+	if messages, err = s.Chat(ctx, "Find jobs now", false); err != nil || !strings.Contains(messages[len(messages)-1].Content, "not authorized") {
+		t.Fatal("unapproved search", err)
+	}
+	runs, err = s.Runs(ctx)
+	if err != nil || len(runs) != 1 {
+		t.Fatal("unauthorized search created run", err)
+	}
+	filters := DefaultFilters()
+	if messages, err = s.ChatWithDiscovery(ctx, "Find jobs in India", false, &filters); err != nil || !strings.Contains(messages[len(messages)-1].Content, "queued successfully") {
+		t.Fatal("approved search", err)
+	}
+	runs, err = s.Runs(ctx)
+	if err != nil || len(runs) != 2 || runs[0].Status != "queued" {
+		t.Fatal("search not queued", err)
+	}
+	if messages, err = s.ChatWithDiscovery(ctx, "Find jobs again", false, &filters); err != nil || !strings.Contains(messages[len(messages)-1].Content, "already queued") {
+		t.Fatal("duplicate search not rejected", err)
+	}
+	if err = s.workerStep(ctx); err != nil {
+		t.Fatal("chat search worker", err)
+	}
+	result := s.opportunityToolResult(ctx)
+	if !strings.Contains(result, ashbyLink) || !strings.Contains(result, `"status":"complete"`) || !strings.Contains(result, `"returnedCount":1`) {
+		t.Fatal("completed search results unavailable", result)
+	}
 	settings.Enabled = true
 	settings.IntervalHours = 6
 	if err = s.SaveSettings(ctx, settings); err != nil {
