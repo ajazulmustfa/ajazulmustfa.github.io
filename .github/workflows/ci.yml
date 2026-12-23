@@ -52,11 +52,11 @@ jobs:
           node-version: '22'
       - name: Check JavaScript source
         run: |
-          for file in frontend/js/*.js frontend/assets/holographic-cat.js; do
+          for file in frontend/js/*.js frontend/assets/holographic-cat.js extension/id7m-autofill/*.js; do
             node --check "$file"
           done
       - name: Test frontend API client
-        run: node --test tests/api.test.mjs tests/voice.test.mjs tests/human-avatar.test.mjs
+        run: node --test tests/api.test.mjs tests/voice.test.mjs tests/human-avatar.test.mjs tests/autofill.test.mjs
   agent-browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
@@ -71,6 +71,8 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Test agent dashboard in browser
         run: node tests/agent-browser.cjs
+      - name: Test autofill on an offline ATS form fixture
+        run: node tests/autofill-browser.cjs
       - name: Save desktop and mobile test previews
         if: always()
         uses: actions/upload-artifact@v7.0.2
