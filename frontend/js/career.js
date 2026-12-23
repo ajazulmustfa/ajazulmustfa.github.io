@@ -13,6 +13,7 @@ let navigateToChat;
 let navigateToSources;
 let activeSources = [];
 let profileRevision = null;
+let preparation = null;
 let selectedDraft = null;
 const applicantFields = {firstName:"profile-first",lastName:"profile-last",email:"profile-email",phone:"profile-phone",linkedin:"profile-linkedin",github:"profile-github",website:"profile-website",years:"profile-years"};
 const attemptedTargets = new Set();
@@ -38,6 +39,12 @@ export function clearCareer() {
   resetVoice();
   clearApplicationDraft();
   clearProfileFields();
+  preparation = null;
+  el("preparation-limit").value = 3;
+  el("preparation-consent").checked = false;
+  el("save-preparation").disabled = el("stop-preparation").disabled = true;
+  text("preparation-summary","");
+  text("preparation-status","");
   generation++;
   token = "";
   clearInterval(polling);
@@ -145,6 +152,7 @@ function renderState(state) {
   renderRuns(state.runs);
   renderJobs(state.jobs);
   renderApplications(state.applications);
+  renderPreparation(state);
 }
 
 function setFilters(settings) {
@@ -609,3 +617,32 @@ el("load-applicant-profile").addEventListener("click",loadApplicantProfile);
 el("save-applicant-profile").addEventListener("click",saveApplicantProfile);
 el("clear-applicant-profile").addEventListener("click",deleteApplicantProfile);
 el("copy-applicant-profile").addEventListener("click",copyApplicantProfile);
+
+function renderPreparation(state) {
+  const status = state.preparation;
+  el("save-preparation").disabled = !status || !state.workerEnabled || !state.aiAvailable || !state.settings.enabled;
+  el("stop-preparation").disabled = !status || !status.enabled;
+  if (!status) {
+    text("preparation-summary","Background preparation requires the updated backend.");
+    return;
+  }
+  if (!preparation) el("preparation-limit").value = status.dailyLimit;
+  preparation = status;
+  const mode = !status.enabled ? "Off" : !state.workerEnabled || !state.aiAvailable || !state.settings.enabled ? "Paused: prerequisites missing" : "Enabled (drafts only)";
+  text("preparation-summary",mode+" · "+status.attempts+"/"+status.dailyLimit+" attempts in last 24h · "+status.ready+" drafts prepared · "+status.running+" running · "+status.retry+" retry pending · "+status.failed+" failed · "+status.cancelled+" stopped");
+}
+async function enablePreparation() {
+  const limit = Number(el("preparation-limit").value);
+  if (!token || !preparation || !el("preparation-consent").checked || !Number.isInteger(limit) || limit < 1 || limit > 5) {
+    text("preparation-status","Confirm resume consent and choose 1–5 attempts per day.");
+    return;
+  }
+  if (!window.confirm("Allow background AI preparation with your saved resume? No employer submissions will be made.")) return;
+  if (await write("preparation",{enabled:true,dailyLimit:limit,resumeConsent:true},"preparation-status","Background drafting enabled. No applications submitted.")) el("preparation-consent").checked = false;
+}
+async function stopPreparation() {
+  if (!token || !preparation) return;
+  if (await write("preparation",{enabled:false,dailyLimit:preparation.dailyLimit,resumeConsent:false},"preparation-status","Stopped. An in-flight provider request cannot be recalled; its result is discarded.")) el("preparation-consent").checked = false;
+}
+el("save-preparation").addEventListener("click",enablePreparation);
+el("stop-preparation").addEventListener("click",stopPreparation);
