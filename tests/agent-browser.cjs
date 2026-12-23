@@ -17,6 +17,7 @@ let releaseIdentity = null;
 let identityGate = null;
 const advancedJob = { ...sample, id: 11, provider:"ashby", date:sample.publishedAt,dateKind:"published or republished" };
 const careerState = {sources:[],runs:[],jobs:[],applications:[],aiAvailable:true,chatDiscoveryAvailable:true,pdfAvailable:false,workerEnabled:true,
+  preparation:{enabled:false,dailyLimit:3,attempts:0,ready:0,running:0,retry:0,failed:0,cancelled:0},
   settings:{enabled:false,intervalHours:24,filters:{location:"",workplace:"",minYears:2,maxYears:3,hours:72,includeUnknownDate:false}}};
 
 let savedProfile = {profile:{},revision:0};
@@ -36,6 +37,10 @@ function mockCareer(route,path) {
   if(path.endsWith("/sources")) {
     assert.equal(body.confirmed,true);
     careerState.sources.push({...body,id:careerState.sources.length+1,verifiedAt:sample.publishedAt});
+  } else if(path.endsWith("/preparation")) {
+    assert.equal(body.resumeConsent,body.enabled);
+    assert.equal(body.dailyLimit,3);
+    careerState.preparation={...careerState.preparation,enabled:body.enabled};
   } else if(path.endsWith("/settings")) {
     careerState.settings = {...body,nextRunAt:sample.publishedAt};
   } else if(path.endsWith("/discovery")) {
@@ -345,6 +350,14 @@ async function testCareerV1(page) {
   await page.locator("#save-resume").click();
   await page.locator("#resume-status").filter({hasText:"Resume text saved"}).waitFor();
   await page.locator("#nav-applications").click();
+  await page.locator("#preparation-consent").check();
+  page.once("dialog", function authorizePreparation(dialog) { return dialog.accept(); });
+  await page.locator("#save-preparation").click();
+  await page.locator("#preparation-summary").filter({hasText:"Enabled (drafts only)"}).waitFor();
+  assert.equal(careerState.applications[0].status,"approved");
+  await page.locator("#stop-preparation").click();
+  await page.locator("#preparation-summary").filter({hasText:"Off ·"}).waitFor();
+  assert.equal(careerState.preparation.enabled,false);
   await page.locator("#profile-first").fill("Test");
   await page.locator("#save-applicant-profile").click();
   await page.locator("#applicant-profile-status").filter({hasText:"Profile saved across devices"}).waitFor();
