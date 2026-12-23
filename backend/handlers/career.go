@@ -30,6 +30,7 @@ func RegisterCareer(admin *gin.RouterGroup, service *career.Service) {
 	routes.POST("/messages", middleware.RateLimit(6), h.Chat)
 	routes.POST("/messages/clear", h.ClearMessages)
 	routes.POST("/applications", h.QueueApplication)
+	routes.POST("/applications/prepare", middleware.RateLimit(6), h.PrepareApplication)
 	routes.POST("/applications/update", h.UpdateApplication)
 }
 
@@ -235,13 +236,29 @@ func (h *CareerHandler) QueueApplication(c *gin.Context) {
 	defer cancel()
 	done(c, h.service.QueueApplication(ctx, input.ID))
 }
+func (h *CareerHandler) PrepareApplication(c *gin.Context) {
+	var input struct {
+		ID            int64 `json:"id"`
+		ResumeConsent bool  `json:"resumeConsent"`
+	}
+	if !decodeCareer(c, &input, 1024) {
+		return
+	}
+	value, err := h.service.PrepareApplication(c.Request.Context(), input.ID, input.ResumeConsent)
+	careerResponse(c, gin.H{"draft": value}, err)
+}
 func (h *CareerHandler) UpdateApplication(c *gin.Context) {
 	var input struct {
-		ID     int64  `json:"id"`
-		Status string `json:"status"`
-		Notes  string `json:"notes"`
+		ID                 int64  `json:"id"`
+		Status             string `json:"status"`
+		Notes              string `json:"notes"`
+		ConfirmedSubmitted bool   `json:"confirmedSubmitted"`
 	}
 	if !decodeCareer(c, &input, 8192) {
+		return
+	}
+	if input.Status == "applied" && !input.ConfirmedSubmitted {
+		careerResponse(c, nil, career.ErrInvalid)
 		return
 	}
 	ctx, cancel := careerContext(c)

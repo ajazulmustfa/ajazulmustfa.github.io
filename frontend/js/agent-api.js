@@ -31,7 +31,7 @@ async function request(path, method, token, body, raw = false, options = {}) {
     cache: "no-store",
     credentials: "omit",
     redirect: "error",
-    signal: options.signal ? AbortSignal.any([options.signal,AbortSignal.timeout(options.timeout || 15000)]) : AbortSignal.timeout(options.timeout || (path === "/admin/career/messages" && method === "POST" ? 35000 : 15000)),
+    signal: options.signal ? AbortSignal.any([options.signal,AbortSignal.timeout(options.timeout || 15000)]) : AbortSignal.timeout(options.timeout || (["/admin/career/messages", "/admin/career/applications/prepare"].includes(path) && method === "POST" ? 35000 : 15000)),
   });
   if (!response.ok) {
     const messages = {

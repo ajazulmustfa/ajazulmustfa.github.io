@@ -646,3 +646,15 @@ test("catalog verification stops when session changes", async function testCance
   assert.equal(result.added,0);
   assert.equal(attempted.size,0);
 });
+
+test("application draft uses authenticated private API and requires explicit consent in request", async function testDraftRequest() {
+  globalThis.window = { PORTFOLIO_API_BASE: "https://api.example.com/api/v1" };
+  const api = await import("../frontend/js/agent-api.js?draft-request");
+  globalThis.fetch = async function draftRequest(url, options) {
+    assert.equal(url, "https://api.example.com/api/v1/admin/career/applications/prepare");
+    assert.equal(options.headers.Authorization, "Bearer test");
+    assert.deepEqual(JSON.parse(options.body), {id: 7, resumeConsent: true});
+    return new Response(JSON.stringify({draft:"Reviewable draft"}), {status:200});
+  };
+  assert.deepEqual(await api.careerPost("test","applications/prepare",{id:7,resumeConsent:true}), {draft:"Reviewable draft"});
+});

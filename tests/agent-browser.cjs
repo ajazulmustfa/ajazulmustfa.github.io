@@ -35,7 +35,12 @@ function mockCareer(route,path) {
   } else if(path.endsWith("/applications")) {
     assert.equal(body.id,11);
     careerState.applications = [{id:1,job:advancedJob,status:"review",notes:""}];
+  } else if(path.endsWith("/applications/prepare")) {
+    assert.equal(body.id,1);
+    assert.equal(body.resumeConsent,true);
+    return {draft:"Eligibility review: Go evidence. Cover letter draft (test only)."};
   } else if(path.endsWith("/applications/update")) {
+    if (body.status === "applied") assert.equal(body.confirmedSubmitted,true);
     careerState.applications[0].status=body.status;
   } else if(path.endsWith("/resume")) {
     if(method==="POST") resume=body.content;
@@ -329,6 +334,18 @@ async function testCareerV1(page) {
   await page.locator("#resume-text").fill("Golang backend developer");
   await page.locator("#save-resume").click();
   await page.locator("#resume-status").filter({hasText:"Resume text saved"}).waitFor();
+  await page.locator("#nav-applications").click();
+  page.once("dialog", function approveDraft(dialog) { return dialog.accept(); });
+  await page.getByRole("button",{name:"Prepare application with AI"}).click();
+  await page.locator("#application-draft-panel").waitFor();
+  assert.match(await page.locator("#application-draft").inputValue(), /Cover letter draft/);
+  assert.equal(await page.locator("#draft-official-link").getAttribute("href"),sample.applyUrl);
+  assert.equal(careerState.applications[0].status,"approved");
+  await page.locator("#application-id-1").selectOption("applied");
+  page.once("dialog", function confirmSubmission(dialog) { return dialog.accept(); });
+  await page.getByRole("button",{name:"Save status"}).click();
+  await page.locator("#application-status").filter({hasText:"Application status updated"}).waitFor();
+  assert.equal(careerState.applications[0].status,"applied");
   await page.locator("#nav-agent").click();
   await page.locator("#voice-transcript").fill("Review opportunity 11");
   await page.locator("#voice-use").click();
@@ -356,6 +373,7 @@ async function testCareerV1(page) {
   await page.locator("#logout-button").click();
   assert.equal(await page.locator("#chat-history article").count(),0);
   assert.equal(await page.locator("#resume-text").inputValue(),"");
+  assert.equal(await page.locator("#application-draft").inputValue(),"");
 }
 
 async function run() {

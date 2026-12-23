@@ -33,6 +33,7 @@ function button(value, handler) {
 
 export function clearCareer() {
   resetVoice();
+  clearApplicationDraft();
   generation++;
   token = "";
   clearInterval(polling);
@@ -251,6 +252,9 @@ function renderApplications(applications) {
     notesLabel.htmlFor = notes.id = "application-notes-"+item.id;
     notes.value = item.notes; notes.maxLength = 2000; notes.rows = 3;
     fields.append(label,select,notesLabel,notes,button("Save status",updateApplication.bind(null,item.id,select,notes)));
+    if (["review","approved"].includes(item.status) && officialLink(item.job.applyUrl)) {
+      fields.append(button("Prepare application with AI",prepareApplication.bind(null,item)));
+    }
     card.append(fields); list.append(card);
   }
 }
@@ -330,8 +334,57 @@ function saveSchedule() {
 }
 function queueApplication(id) { return write("applications",{id},"advanced-action-status","Queued for manual review. Open Applications to approve."); }
 function updateApplication(id,select,notes) {
-  if (select.value === "applied" && !window.confirm("Confirm you manually submitted the application on the employer website.")) return;
-  return write("applications/update",{id,status:select.value,notes:notes.value},"application-status","Application status updated.");
+  const confirmedSubmitted = select.value === "applied";
+  if (confirmedSubmitted && !window.confirm("Confirm the employer website accepted your application. This records your own submission, not an automated one.")) return;
+  return write("applications/update",{id,status:select.value,notes:notes.value,confirmedSubmitted},"application-status","Application status updated.");
+}
+
+function clearApplicationDraft() {
+  el("application-draft").value = "";
+  el("draft-official-link").removeAttribute("href");
+  text("application-draft-title","Application draft");
+  text("application-draft-status","");
+  el("application-draft-panel").hidden = true;
+}
+
+async function prepareApplication(item) {
+  if (!token || writeBusy || !officialLink(item.job.applyUrl)) return;
+  if (!canChat) { text("application-status","Configure the AI provider before preparing an application."); return; }
+  if (!window.confirm("Send your saved resume and this job description to the configured AI provider to prepare a private draft? Nothing will be submitted.")) return;
+  const current = generation;
+  clearApplicationDraft();
+  writeBusy = true;
+  text("application-status","Preparing application draft…");
+  try {
+    const result = await api.careerPost(token,"applications/prepare",{id:item.id,resumeConsent:true});
+    if (current !== generation) return;
+    if (typeof result.draft !== "string" || !result.draft.trim()) throw new Error("No draft returned. Save your resume and try again.");
+    text("application-draft-title",item.job.company+" · "+item.job.title);
+    el("application-draft").value = result.draft;
+    el("draft-official-link").href = item.job.applyUrl;
+    el("application-draft-panel").hidden = false;
+    text("application-status","Draft ready for review. Check the official posting is still open before submitting.");
+    el("application-draft-panel").scrollIntoView({block:"nearest"});
+  } catch (error) {
+    if (current === generation) text("application-status",error.message+" Check that you have saved resume text.");
+  } finally {
+    if (current === generation) writeBusy = false;
+  }
+}
+
+async function copyApplicationDraft() {
+  const value = el("application-draft").value;
+  if (!value.trim() || !token) return;
+  const current = generation;
+  try {
+    await navigator.clipboard.writeText(value);
+    if (current === generation) text("application-draft-status","Draft copied. Review and paste only relevant sections into the employer form.");
+  } catch {
+    if (current !== generation) return;
+    el("application-draft").focus();
+    el("application-draft").select();
+    text("application-draft-status","Clipboard unavailable. Select and copy the text manually.");
+  }
 }
 
 async function loadResume() {
@@ -427,3 +480,18 @@ el("clear-chat").addEventListener("click",clearChat);
 el("find-career-jobs").addEventListener("click",findCareerJobs);
 el("open-source-settings").addEventListener("click",openSourceSettings);
 el("add-starter-sources").addEventListener("click",addStarterSources);
+
+function downloadApplicationDraft() {
+  const value = el("application-draft").value;
+  if (!token || !value.trim()) return;
+  const url = URL.createObjectURL(new Blob([value],{type:"text/plain;charset=utf-8"}));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "id7m-application-draft.txt";
+  link.click();
+  setTimeout(function releaseDraftURL() { URL.revokeObjectURL(url); },1000);
+}
+
+el("download-application-draft").addEventListener("click",downloadApplicationDraft);
+el("copy-application-draft").addEventListener("click",copyApplicationDraft);
+el("close-application-draft").addEventListener("click",clearApplicationDraft);
