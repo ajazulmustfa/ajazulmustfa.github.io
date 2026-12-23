@@ -1,5 +1,5 @@
 import * as api from "./agent-api.js";
-import { targetCatalog, missingTargets, sourceKey } from "./target-catalog.js";
+import { targetCatalog, missingTargets, sourceKey, nextTargetBatch, verifyTargetBatch } from "./target-catalog.js";
 import { resetVoice, speakNewReply } from "./voice.js";
 
 let token = "";
@@ -12,6 +12,7 @@ let writeBusy = false;
 let navigateToChat;
 let navigateToSources;
 let activeSources = [];
+const attemptedTargets = new Set();
 let canChat = false;
 let refreshPending = false;
 
@@ -38,6 +39,7 @@ export function clearCareer() {
   loading = configured = chatBusy = writeBusy = false;
   navigateToChat = navigateToSources = null;
   activeSources = [];
+  attemptedTargets.clear();
   canChat = refreshPending = false;
   for (const id of ["find-career-jobs","add-starter-sources","run-discovery"]) el(id).disabled = true;
   el("starter-sources").replaceChildren();
@@ -288,33 +290,34 @@ function renderStarterSources() {
   const list = el("starter-sources");
   list.replaceChildren();
   const keys = new Set(activeSources.map(sourceKey));
+  list.append(node("p", (targetCatalog.length - missingTargets(activeSources).length)+" of "+targetCatalog.length+" catalog boards API verified and added.", "muted"));
   for (const target of targetCatalog) {
-    const row = node("p",target.region+" · "+target.company+" · "+(keys.has(sourceKey(target)) ? "API verified" : "Not added")+" ", "muted");
+    const row = node("p",target.region+" · "+target.company+" · "+(keys.has(sourceKey(target)) ? "API verified" : "Not added")+(target.watchlist ? " · Go hiring watchlist (senior evidence)" : "")+" ", "muted");
     const link = node("a","ATS evidence");
     link.href = target.evidence; link.target = "_blank"; link.rel = "noopener noreferrer";
     row.append(link); list.append(row);
   }
 }
 async function addStarterSources() {
-  if (!token || writeBusy || !window.confirm("Add these employer boards after reviewing the evidence? Each public API will be verified. No schedule will be enabled.")) return;
+  if (!token || writeBusy || !window.confirm("Verify the next batch of up to 8 employer boards after reviewing the evidence? No schedule will be enabled.")) return;
   const current = generation;
-  const targets = missingTargets(activeSources);
+  const targets = nextTargetBatch(activeSources, attemptedTargets);
   writeBusy = true;
   el("add-starter-sources").disabled = true;
-  let added = 0;
-  const failed = [];
   try {
-    for (const target of targets) {
-      if (current !== generation) return;
-      text("starter-status","Verifying "+target.company+" ("+ (added+failed.length+1)+"/"+targets.length+")…");
-      try {
-        await api.careerPost(token,"sources",{company:target.company,provider:target.provider,slug:target.slug,confirmed:true});
-        added++;
-      } catch (error) { failed.push(target.company+": "+error.message); }
-    }
+    const result = await verifyTargetBatch(targets, attemptedTargets, async function verify(target) {
+      await api.careerPost(token,"sources",{company:target.company,provider:target.provider,slug:target.slug,confirmed:true});
+    }, function isCurrent() { return current === generation; }, function progress(target, index) {
+      text("starter-status","Verifying "+target.company+" ("+index+"/"+targets.length+")…");
+    });
     if (current !== generation) return;
-    text("starter-status",added+" boards verified and added. "+(failed.length ? "Not added: "+failed.join("; ") : "Find jobs across employer boards from Opportunities."));
     await refresh();
+    if (current !== generation) return;
+    const remaining = missingTargets(activeSources).length;
+    text("starter-status",result.added+" boards verified and added. "+
+      (result.failed.length ? "Not added: "+result.failed.join("; ")+". " : "")+
+      (result.stopped ? "Batch paused: "+result.stopped+" " : "")+
+      (remaining ? remaining+" catalog boards not added. Wait a minute before verifying the next batch." : "Find jobs across employer boards from Opportunities."));
   } finally {
     if (current === generation) {
       writeBusy = false;

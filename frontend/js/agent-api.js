@@ -56,9 +56,10 @@ async function request(path, method, token, body, raw = false, options = {}) {
         "AI provider rejected model or tool request; check model compatibility",
         "AI provider unavailable; check configuration or quota",
       ];
-      if (safeMessages.includes(payload?.error)) throw new Error(payload.error);
       const careerErrors = {429:"Too many requests. Try again in a minute.",404:"Career API is missing; check backend release.",400:"Invalid request, unavailable board, or unsupported PDF.",409:"Operation already active, duplicated or limit reached.",502:"AI provider unavailable. Check configuration and quota.",503:"Career feature is not configured."};
-      throw new Error(careerErrors[response.status] || messages[response.status] || "Career request failed.");
+      const error = new Error(safeMessages.includes(payload?.error) ? payload.error : careerErrors[response.status] || messages[response.status] || "Career request failed.");
+      error.status = response.status;
+      throw error;
     }
     const error = new Error(messages[response.status] || "Request failed. Please try again.");
     error.status = response.status;

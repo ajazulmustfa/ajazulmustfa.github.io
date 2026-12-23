@@ -588,22 +588,61 @@ test("career API diagnoses missing boards and provider quota without exposing ar
   globalThis.fetch = async function quota() {
     return new Response(JSON.stringify({error:"AI provider rate limit or quota reached; retry later or review your free quota"}), {status:429});
   };
-  await assert.rejects(api.careerPost("test", "messages", {}), /quota reached/);
+  await assert.rejects(api.careerPost("test", "messages", {}), {message:/quota reached/,status:429});
   globalThis.fetch = async function untrustedProvider() {
     return new Response(JSON.stringify({error:"PRIVATE PROVIDER DETAIL"}), {status:502});
   };
   await assert.rejects(api.careerPost("test", "messages", {}), /AI provider unavailable/);
 });
 
-test("starter employer catalog only offers supported ATS boards and excludes existing sources", async function testStarterCatalog() {
-  const {targetCatalog, missingTargets} = await import("../frontend/js/target-catalog.js");
-  assert.equal(targetCatalog.length, 8);
-  assert.equal(new Set(targetCatalog.map(function identity(target) { return target.provider + "/" + target.slug; })).size, 8);
-  assert.equal(missingTargets([{provider:"ashby", slug:"KONG"}]).length, 7);
+test("employer catalog offers unique supported ATS boards with evidence and region labels", async function testStarterCatalog() {
+  const {targetCatalog, missingTargets, sourceKey} = await import("../frontend/js/target-catalog.js");
+  assert.equal(targetCatalog.length, 32);
+  assert.equal(new Set(targetCatalog.map(sourceKey)).size, targetCatalog.length);
+  assert.equal(missingTargets([{provider:"ashby", slug:"KONG"}]).length, targetCatalog.length-1);
+  assert.deepEqual(new Set(targetCatalog.map(function region(target) { return target.region; })),new Set(["India","Europe","Middle East","Global remote"]));
+  const hosts = {ashby:"jobs.ashbyhq.com", greenhouse:"job-boards.greenhouse.io", lever:"jobs.lever.co"};
   for (const target of targetCatalog) {
-    assert.ok(["ashby", "greenhouse"].includes(target.provider));
+    assert.match(target.slug, /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/);
     const url = new URL(target.evidence);
     assert.equal(url.protocol, "https:");
+    assert.equal(url.hostname, hosts[target.provider]);
     assert.equal(url.pathname.split("/")[1].toLowerCase(), target.slug.toLowerCase());
   }
+});
+
+test("catalog batches stop at rate limit and resume unvisited sources before retrying failures", async function testTargetBatch() {
+  const {targetCatalog, nextTargetBatch, sourceKey, verifyTargetBatch} = await import("../frontend/js/target-catalog.js");
+  const attempted = new Set();
+  const active = [];
+  const calls = [];
+  const targets = nextTargetBatch(active, attempted);
+  assert.equal(targets.length, 8);
+  const result = await verifyTargetBatch(targets, attempted, async function verify(target) {
+    calls.push(target);
+    if (calls.length === 1) throw Object.assign(new Error("Invalid board"), {status:400});
+    if (calls.length === 3) throw Object.assign(new Error("Wait a minute"), {status:429});
+    active.push(target);
+  }, function current() { return true; }, function progress() {});
+  assert.equal(result.added,1);
+  assert.equal(result.failed.length,1);
+  assert.equal(result.stopped,"Wait a minute");
+  assert.equal(calls.length,3);
+  const next = nextTargetBatch(active, attempted);
+  assert.equal(sourceKey(next[0]),sourceKey(targets[2]));
+  assert.equal(next.length,8);
+  assert.ok(!next.some(function retried(target) { return sourceKey(target) === sourceKey(targets[0]); }));
+  const retry = nextTargetBatch(targetCatalog.slice(1), attempted);
+  assert.equal(sourceKey(retry[0]),sourceKey(targets[0]));
+});
+
+test("catalog verification stops when session changes", async function testCancelledBatch() {
+  const {targetCatalog, verifyTargetBatch} = await import("../frontend/js/target-catalog.js");
+  const attempted = new Set();
+  let current = true;
+  const result = await verifyTargetBatch(targetCatalog.slice(0,8), attempted, async function verify() {
+    current = false;
+  }, function isCurrent() { return current; }, function progress() {});
+  assert.equal(result.added,0);
+  assert.equal(attempted.size,0);
 });
