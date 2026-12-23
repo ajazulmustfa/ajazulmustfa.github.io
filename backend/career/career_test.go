@@ -348,6 +348,50 @@ func TestCareerPostgres(t *testing.T) {
 	if err != nil || id == 0 {
 		t.Fatal("scheduled run not claimed", err)
 	}
+	if err := s.finishRun(ctx, id, []Job{
+		{Company: "Example", Provider: "ashby", Title: "Go Backend Engineer", Location: "India", Description: "Golang, 2-3 years of experience", Date: &now, DateKind: "published or republished", ApplyURL: strings.Replace(ashbyLink, "12345678-", "22345678-", 1)},
+		{Company: "Example", Provider: "ashby", Title: "Go Platform Engineer", Location: "India", Description: "Golang, 2-3 years of experience", Date: &now, DateKind: "published or republished", ApplyURL: strings.Replace(ashbyLink, "12345678-", "32345678-", 1)},
+	}, 1, 1, []string{}); err != nil {
+		t.Fatal(err)
+	}
+	if claim, err := s.claimPreparation(ctx, time.Now()); err != nil || claim.ID != 0 {
+		t.Fatal("preparation not off by default", err)
+	}
+	if err := s.SavePreparationSettings(ctx, PreparationSettings{Enabled: true, DailyLimit: 1}); !errors.Is(err, ErrInvalid) {
+		t.Fatal("missing consent accepted", err)
+	}
+	if err := s.SavePreparationSettings(ctx, PreparationSettings{Enabled: true, DailyLimit: 1, ResumeConsent: true}); err != nil {
+		t.Fatal(err)
+	}
+	s.aiClient = &http.Client{Transport: fixtureTransport{t, `{"choices":[{"message":{"role":"assistant","content":"Private test application draft"}}]}`, "api.groq.com"}}
+	if err := s.preparationStep(ctx); err != nil {
+		t.Fatal("background draft:", err)
+	}
+	status, err := s.PreparationStatus(ctx)
+	if err != nil || status.Ready != 1 || status.Attempts != 1 {
+		t.Fatal("preparation status:", status, err)
+	}
+	apps, err = s.Applications(ctx)
+	if err != nil || len(apps) != 2 {
+		t.Fatal("expected exactly one extra application", err)
+	}
+	for _, app := range apps {
+		if app.Status == "review" {
+			record, err := otherDevice.ApplicationDraft(ctx, app.ID)
+			if err != nil || record.Revision != 1 || record.Content != "Private test application draft" {
+				t.Fatal("background draft not persisted", err)
+			}
+		}
+	}
+	if claim, err := s.claimPreparation(ctx, time.Now()); err != nil || claim.ID != 0 {
+		t.Fatal("daily cap not enforced", err)
+	}
+	if err := s.SavePreparationSettings(ctx, PreparationSettings{DailyLimit: 1}); err != nil {
+		t.Fatal("stop failed", err)
+	}
+	if claim, err := s.claimPreparation(ctx, time.Now()); err != nil || claim.ID != 0 {
+		t.Fatal("stop not enforced", err)
+	}
 }
 func dropCareerSchema(pool *pgxpool.Pool, ident string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -455,5 +499,44 @@ func TestApplicantProfileValidation(t *testing.T) {
 		if validProfile(value) {
 			t.Fatal("invalid profile accepted")
 		}
+	}
+}
+
+func TestPreparationEligibility(t *testing.T) {
+	now := time.Now().UTC()
+	posted := now.Add(-time.Hour)
+	f := DefaultFilters()
+	job := Job{Company: "Example", Provider: "ashby", Title: "Go Engineer", Description: "Golang, 2-3 years of experience", ApplyURL: ashbyLink, Date: &posted, DateKind: "published or republished"}
+	if !preparationEligible(job, f, now) {
+		t.Fatal("eligible job rejected")
+	}
+	for _, description := range []string{"Golang, 3+ years of experience", "Golang engineer", "Golang, 5 years of experience"} {
+		bad := job
+		bad.Description = description
+		if preparationEligible(bad, f, now) {
+			t.Fatal("ineligible experience", description)
+		}
+	}
+	bad := job
+	bad.DateKind = "updated (not posting date)"
+	if preparationEligible(bad, f, now) {
+		t.Fatal("update date treated as posted")
+	}
+	bad = job
+	bad.ApplyURL = "https://example.invalid/example/123/apply"
+	if preparationEligible(bad, f, now) {
+		t.Fatal("unverified URL allowed")
+	}
+	old := now.Add(-96 * time.Hour)
+	bad = job
+	bad.Date = &old
+	if preparationEligible(bad, f, now) {
+		t.Fatal("stale role allowed")
+	}
+	if state, _ := preparationFailure(ErrProviderQuota, 1); state != "retry" {
+		t.Fatal("temporary failure must retry")
+	}
+	if state, _ := preparationFailure(ErrProviderQuota, 2); state != "failed" {
+		t.Fatal("retry cap ignored")
 	}
 }
