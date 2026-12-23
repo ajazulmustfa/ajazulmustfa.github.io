@@ -1,0 +1,8 @@
+{
+  "manifest_version": 3,
+  "name": "ID7M Application Autofill",
+  "version": "0.1.0",
+  "description": "Review and fill basic applicant fields on supported official ATS forms.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "action": {"default_title": "ID7M Autofill", "default_popup": "popup.html"}
+}
