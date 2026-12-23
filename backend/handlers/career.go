@@ -113,7 +113,7 @@ func (h *CareerHandler) State(c *gin.Context) {
 	for i := range apps {
 		apps[i].Job.Description = ""
 	}
-	careerResponse(c, gin.H{"sources": sources, "runs": runs, "jobs": jobs, "settings": settings, "applications": apps, "aiAvailable": h.service.AIAvailable(), "aiStatus": h.service.AIStatus(), "pdfAvailable": h.service.PDFAvailable(), "workerEnabled": h.service.WorkerEnabled()}, nil)
+	careerResponse(c, gin.H{"sources": sources, "runs": runs, "jobs": jobs, "settings": settings, "applications": apps, "aiAvailable": h.service.AIAvailable(), "aiStatus": h.service.AIStatus(), "pdfAvailable": h.service.PDFAvailable(), "workerEnabled": h.service.WorkerEnabled(), "chatDiscoveryAvailable": h.service.WorkerEnabled() && h.service.AIAvailable()}, nil)
 }
 func (h *CareerHandler) AddSource(c *gin.Context) {
 	var input struct {
@@ -209,13 +209,14 @@ func (h *CareerHandler) Messages(c *gin.Context) {
 }
 func (h *CareerHandler) Chat(c *gin.Context) {
 	var input struct {
-		Message       string `json:"message"`
-		ResumeConsent bool   `json:"resumeConsent"`
+		Message       string          `json:"message"`
+		ResumeConsent bool            `json:"resumeConsent"`
+		Discovery     *career.Filters `json:"discovery,omitempty"`
 	}
 	if !decodeCareer(c, &input, 8192) {
 		return
 	}
-	value, err := h.service.Chat(c.Request.Context(), input.Message, input.ResumeConsent)
+	value, err := h.service.ChatWithDiscovery(c.Request.Context(), input.Message, input.ResumeConsent, input.Discovery)
 	careerResponse(c, value, err)
 }
 func (h *CareerHandler) ClearMessages(c *gin.Context) {
