@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -31,6 +32,10 @@ func RegisterCareer(admin *gin.RouterGroup, service *career.Service) {
 	routes.POST("/messages/clear", h.ClearMessages)
 	routes.POST("/applications", h.QueueApplication)
 	routes.POST("/applications/prepare", middleware.RateLimit(6), h.PrepareApplication)
+	routes.GET("/profile", h.ApplicantProfile)
+	routes.POST("/profile", middleware.RateLimit(12), h.SaveApplicantProfile)
+	routes.GET("/applications/:id/draft", h.ApplicationDraft)
+	routes.POST("/applications/:id/draft", middleware.RateLimit(12), h.SaveApplicationDraft)
 	routes.POST("/applications/update", h.UpdateApplication)
 }
 
@@ -264,4 +269,54 @@ func (h *CareerHandler) UpdateApplication(c *gin.Context) {
 	ctx, cancel := careerContext(c)
 	defer cancel()
 	done(c, h.service.UpdateApplication(ctx, input.ID, input.Status, input.Notes))
+}
+
+func (h *CareerHandler) ApplicantProfile(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	ctx, cancel := careerContext(c)
+	defer cancel()
+	value, err := h.service.ApplicantProfile(ctx)
+	careerResponse(c, value, err)
+}
+
+func (h *CareerHandler) SaveApplicantProfile(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	var input career.ProfileRecord
+	if !decodeCareer(c, &input, 8192) {
+		return
+	}
+	ctx, cancel := careerContext(c)
+	defer cancel()
+	value, err := h.service.SaveApplicantProfile(ctx, input)
+	careerResponse(c, value, err)
+}
+
+func (h *CareerHandler) ApplicationDraft(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		careerResponse(c, nil, career.ErrInvalid)
+		return
+	}
+	ctx, cancel := careerContext(c)
+	defer cancel()
+	value, err := h.service.ApplicationDraft(ctx, id)
+	careerResponse(c, value, err)
+}
+
+func (h *CareerHandler) SaveApplicationDraft(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		careerResponse(c, nil, career.ErrInvalid)
+		return
+	}
+	var input career.DraftRecord
+	if !decodeCareer(c, &input, 262144) {
+		return
+	}
+	ctx, cancel := careerContext(c)
+	defer cancel()
+	value, err := h.service.SaveApplicationDraft(ctx, id, input)
+	careerResponse(c, value, err)
 }
