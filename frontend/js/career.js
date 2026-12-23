@@ -43,13 +43,14 @@ export function clearCareer() {
   el("starter-sources").replaceChildren();
   text("starter-status","");
   for (const id of ["chat-history","source-list","agent-runs","discovered-jobs","application-list"]) el(id).replaceChildren();
-  for (const id of ["chat-history","clear-chat","resume-consent-label","advanced-jobs","persistent-activity","application-board"]) el(id).hidden = true;
+  for (const id of ["chat-history","clear-chat","resume-consent-label","discovery-consent-label","advanced-jobs","persistent-activity","application-board"]) el(id).hidden = true;
   el("chat-welcome").hidden = false;
   el("tracker-placeholder").hidden = false;
   el("agent-prompt").value = "";
   el("resume-text").value = "";
   el("resume-pdf").value = "";
   el("resume-consent").checked = false;
+  el("discovery-consent").checked = false;
   el("agent-prompt").disabled = el("chat-send").disabled = true;
   el("source-form").reset();
   el("discovery-form").reset();
@@ -124,6 +125,8 @@ function renderState(state) {
   configured = true;
   el("extract-resume").disabled = !state.pdfAvailable;
   activeSources = state.sources;
+  el("discovery-consent-label").hidden = !state.chatDiscoveryAvailable;
+  if (!state.chatDiscoveryAvailable) el("discovery-consent").checked = false;
   const busy = !state.workerEnabled || state.runs.some(isActiveRun);
   el("run-discovery").disabled = busy || !state.sources.length;
   el("find-career-jobs").disabled = busy || !state.sources.length;
@@ -385,17 +388,20 @@ async function sendChat(event) {
   el("agent-prompt").disabled = true;
   text("chat-status","Waiting for AI provider…");
   try {
-    const messages = await api.careerPost(token,"messages",{message,resumeConsent:el("resume-consent").checked});
+    const discovery = el("discovery-consent").checked ? currentFilters() : undefined;
+    const messages = await api.careerPost(token,"messages",{message,resumeConsent:el("resume-consent").checked,discovery});
     if (current !== generation) return;
     renderMessages(messages);
     el("agent-prompt").value = "";
     text("chat-status","AI response received. Verify factual claims before using drafts.");
     speakNewReply(messages);
+    if (discovery) refresh();
   } catch (error) { if (current === generation) text("chat-status",error.message); }
   finally {
     if (current === generation) {
       chatBusy = false;
       el("resume-consent").checked = false;
+      el("discovery-consent").checked = false;
       el("agent-prompt").disabled = el("chat-send").disabled = !canChat;
     }
   }
