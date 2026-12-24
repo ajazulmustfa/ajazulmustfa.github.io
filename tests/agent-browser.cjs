@@ -240,7 +240,7 @@ async function testDashboard(page) {
   function recordError(error) { errors.push(error.message); }
   page.on("pageerror", recordError);
   await page.addInitScript(installVoiceMocks);
-  await page.route("**/api/v1/**", mockAPI);
+  await page.route(/\/(?:auth|admin)\//, mockAPI);
   await page.goto("http://127.0.0.1:8765/agent/");
   await page.locator("#login-button").waitFor({ state: "visible" });
   assert.equal(await page.locator("#dashboard").isVisible(), false);
@@ -330,7 +330,7 @@ async function testDashboard(page) {
 async function testCareerV1(page) {
   phase = 3;
   await page.addInitScript(installVoiceMocks);
-  await page.route("**/api/v1/**",mockAPI);
+  await page.route(/\/(?:auth|admin)\//,mockAPI);
   await page.goto("http://127.0.0.1:8765/agent/");
   await page.locator("#email").fill("admin@example.test");
   await page.locator("#password").fill("test-only");
