@@ -41,32 +41,34 @@ go run .
 
 Open http://localhost:8080. Go serves both the API and frontend; no npm installation is needed. The default port is 8080. Set PORT or FRONTEND_DIR in the environment if needed.
 
-Try http://localhost:8080/api/v1/profile or use Postman.
+Try http://localhost:8080/profile or use Postman.
 
 ## API routes
 
+Use the HTTPS API origin with the short paths below. Previous versioned paths remain supported for migration and rollback, without separate authorization or rate limits.
+
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | /api/v1/health | Server health |
-| GET | /api/v1/profile | Profile and career highlights |
-| GET | /api/v1/experience | Work experience |
-| GET | /api/v1/skills | Skills and categories |
-| GET | /api/v1/social-links | Social profiles |
-| GET | /api/v1/expertise | Engineering expertise |
-| GET | /api/v1/projects | Project list and category options |
-| GET | /api/v1/projects?type=backend | Filter projects on the server |
-| GET | /api/v1/projects/stats | Single project details |
-| GET | /api/v1/contact-types | Accepted inquiry types |
-| POST | /api/v1/contact | Validate and send an inquiry |
-| POST | /api/v1/auth/login | Basic Auth client credentials + admin login JSON → JWT |
-| GET | /api/v1/auth/me | Authenticated identity |
-| POST | /api/v1/auth/logout | Revoke the current access token in this process |
-| GET | /api/v1/admin/overview | Admin-only summary |
-| GET | /api/v1/admin/agent | Admin-only ID7M dashboard status |
-| GET | /api/v1/admin/jobs | Search configured public employer job boards |
-| GET | /api/v1/admin/jobs/saved | List private saved jobs |
-| POST | /api/v1/admin/jobs/saved | Save a job bookmark |
-| POST | /api/v1/admin/jobs/saved/remove | Remove a bookmark |
+| GET | /health | Server health |
+| GET | /profile | Profile and career highlights |
+| GET | /experience | Work experience |
+| GET | /skills | Skills and categories |
+| GET | /social-links | Social profiles |
+| GET | /expertise | Engineering expertise |
+| GET | /projects | Project list and category options |
+| GET | /projects?type=backend | Filter projects on the server |
+| GET | /projects/stats | Single project details |
+| GET | /contact-types | Accepted inquiry types |
+| POST | /contact | Validate and send an inquiry |
+| POST | /auth/login | Basic Auth client credentials + admin login JSON → JWT |
+| GET | /auth/me | Authenticated identity |
+| POST | /auth/logout | Revoke the current access token in this process |
+| GET | /admin/overview | Admin-only summary |
+| GET | /admin/agent | Admin-only ID7M dashboard status |
+| GET | /admin/jobs | Search configured public employer job boards |
+| GET | /admin/jobs/saved | List private saved jobs |
+| POST | /admin/jobs/saved | Save a job bookmark |
+| POST | /admin/jobs/saved/remove | Remove a bookmark |
 
 ## Authentication
 
@@ -87,7 +89,7 @@ Contact tests use a mock sender or a local test HTTP server; they do not send re
 
 GitHub Pages hosts static files and cannot run a Go server. The Pages workflow runs Go to export the actual read-only API responses into `frontend/api-data/` before publishing. Without a live API URL, the website uses these generated files; contact submission is disabled. The generated folder is ignored by Git.
 
-For the registered backend hostname `api.ajazul.is-a.dev`, follow the [API domain migration](deploy/API_DOMAIN.md) before switching the live website. For live API calls, deploy the backend separately over HTTPS (such as on EC2) and set the public repository Actions variable `PORTFOLIO_API_BASE` to the deployed HTTPS URL ending in `/api/v1`. The browser then calls the real Go endpoints directly; it does not silently fall back to snapshots on API failures. See [contact setup](backend/CONTACT_SETUP.md) for Resend and CORS.
+For the registered backend hostname `api.ajazul.is-a.dev`, follow the [API domain migration](deploy/API_DOMAIN.md) before switching the live website. For live API calls, deploy the backend separately over HTTPS (such as on EC2) and set the public repository Actions variable `PORTFOLIO_API_BASE` to the deployed HTTPS origin, for example `https://api.ajazul.is-a.dev`, after the short API paths pass validation. Older versioned clients remain compatible during migration. The browser then calls the real Go endpoints directly; it does not silently fall back to snapshots on API failures. See [contact setup](backend/CONTACT_SETUP.md) for Resend and CORS.
 
 Backend hosting and email credentials are not provisioned by the frontend deployment. The custom domain and existing portfolio assets are unchanged.
 
