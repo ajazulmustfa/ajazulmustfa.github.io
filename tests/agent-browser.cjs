@@ -17,6 +17,8 @@ let releaseIdentity = null;
 let identityGate = null;
 const advancedJob = { ...sample, id: 11, provider:"ashby", date:sample.publishedAt,dateKind:"published or republished" };
 const careerState = {sources:[],runs:[],jobs:[],applications:[],aiAvailable:true,chatDiscoveryAvailable:true,pdfAvailable:false,workerEnabled:true,
+  tracking:{enabled:false,configured:true,lastScan:null,result:"never",replies:[]},
+  dailyReports:[{date:"2026-12-24",discoveryRuns:1,reportedMatches:3,draftsReady:1,attempts:1,emailAccepted:1,portalAccepted:0,reservedOrUnclear:0,skipped:0,replies:0,possibleInterviews:0,possibleRejections:0}],
   portalApply:{enabled:false,authorizedBoards:["example"],resumeReady:true,dailyLimit:1,boards:"",attempts:0,sent:0,uncertain:0,skipped:0},
   emailApply:{enabled:false,configured:true,resumeReady:true,dailyLimit:1,recipients:"",attempts:0,sent:0,uncertain:0,skipped:0},
   preparation:{enabled:false,dailyLimit:3,attempts:0,ready:0,running:0,retry:0,failed:0,cancelled:0},
@@ -39,6 +41,12 @@ function mockCareer(route,path) {
   if(path.endsWith("/sources")) {
     assert.equal(body.confirmed,true);
     careerState.sources.push({...body,id:careerState.sources.length+1,verifiedAt:sample.publishedAt});
+  } else if(path.endsWith("/tracking")) {
+    if(body.enabled) assert.equal(body.consent,true);
+    careerState.tracking={...careerState.tracking,...body};
+    if(body.enabled) careerState.tracking.replies=[{applicationId:1,kind:"possible_interview",subject:"Interview invitation <b>fixture</b>",receivedAt:"2026-12-24T04:00:00Z"}];
+  } else if(path.endsWith("/tracking/clear")) {
+    careerState.tracking={...careerState.tracking,enabled:false,replies:[]};
   } else if(path.endsWith("/portal-apply")) {
     careerState.portalApply={...careerState.portalApply,...body};
   } else if(path.endsWith("/email-apply")) {
@@ -381,6 +389,21 @@ async function testCareerV1(page) {
   await page.locator("#portal-apply-summary").filter({hasText:"Enabled ·"}).waitFor();
   await page.locator("#stop-portal-apply").click();
   await page.locator("#portal-apply-summary").filter({hasText:"Off ·"}).waitFor();
+  await page.locator("#daily-reports").filter({hasText:"1 Gmail accepted"}).waitFor();
+  await page.locator("#enable-tracking").click();
+  await page.locator("#tracking-status").filter({hasText:"Confirm read-only tracking consent"}).waitFor();
+  await page.locator("#tracking-consent").check();
+  page.once("dialog", function approveTracking(dialog) { return dialog.accept(); });
+  await page.locator("#enable-tracking").click();
+  await page.locator("#tracking-summary").filter({hasText:"Enabled ·"}).waitFor();
+  await page.locator("#tracking-replies").filter({hasText:"Interview invitation <b>fixture</b>"}).waitFor();
+  assert.equal(await page.locator("#tracking-replies b").count(),0);
+  assert.equal(careerState.applications[0].status,"approved");
+  await page.locator("#stop-tracking").click();
+  await page.locator("#tracking-summary").filter({hasText:"Off ·"}).waitFor();
+  page.once("dialog", function clearMatchedReplies(dialog) { return dialog.accept(); });
+  await page.locator("#clear-tracking").click();
+  await page.locator("#tracking-replies").filter({hasText:"No matched recruiter replies"}).waitFor();
   await page.locator("#stop-preparation").click();
   await page.locator("#preparation-summary").filter({hasText:"Off ·"}).waitFor();
   assert.equal(careerState.preparation.enabled,false);

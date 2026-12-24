@@ -44,6 +44,12 @@ export function clearCareer() {
   preparation = null;
   emailApply = null;
   portalApply = null;
+  el("tracking-consent").checked = false;
+  for (const id of ["enable-tracking","stop-tracking","clear-tracking"]) el(id).disabled = true;
+  text("tracking-summary","");
+  text("tracking-status","");
+  el("tracking-replies").replaceChildren();
+  el("daily-reports").replaceChildren();
   el("portal-boards").value = "";
   el("portal-limit").value = 1;
   el("portal-consent").checked = false;
@@ -168,10 +174,12 @@ function renderState(state) {
   renderSources(state.sources);
   renderRuns(state.runs);
   renderJobs(state.jobs);
-  renderApplications(state.applications);
+  renderApplications(state.applications, state.tracking?.replies || []);
   renderPreparation(state);
   renderEmailApply(state);
   renderPortalApply(state);
+  renderTracking(state);
+  renderDailyReports(state.dailyReports);
 }
 
 function setFilters(settings) {
@@ -262,7 +270,7 @@ function transitions(status) {
   const next = {review:["approved","withdrawn"],approved:["applied","withdrawn"],applied:["interview","rejected","withdrawn"],interview:["rejected","withdrawn"]};
   return [status,...(next[status] || [])];
 }
-function renderApplications(applications) {
+function renderApplications(applications, replies = []) {
   const list = el("application-list");
   // Don't replace editors while the user is typing or selecting a status.
   if (list.contains && list.contains(document.activeElement) && ["TEXTAREA","SELECT"].includes(document.activeElement.tagName)) return;
@@ -272,6 +280,9 @@ function renderApplications(applications) {
     const card = jobCard(item.job);
     if (item.portalStatus) card.append(node("p", "Greenhouse submission: "+({sent:"API accepted; recruiter receipt unconfirmed",reserved:"reserved; do not submit again",uncertain:"uncertain — verify before manual submission",skipped:"skipped; review manually"}[item.portalStatus] || item.portalStatus),"muted"));
     if (item.emailStatus) card.append(node("p", "Email delivery: "+({sent:"Gmail accepted; employer receipt unconfirmed",reserved:"reserved; do not send again",uncertain:"uncertain — check Sent mail before manual submission",skipped:"skipped; review manually"}[item.emailStatus] || item.emailStatus),"muted"));
+    for (const reply of replies.filter(function forApplication(reply) { return reply.applicationId === item.id; }).slice(0,3)) {
+      card.append(node("p",replyLabel(reply.kind)+": "+reply.subject,"muted"));
+    }
     const fields = node("div","","application-fields");
     const label = node("label","Application status");
     const select = node("select","");
@@ -668,6 +679,58 @@ async function stopPreparation() {
 el("save-preparation").addEventListener("click",enablePreparation);
 el("stop-preparation").addEventListener("click",stopPreparation);
 
+function replyLabel(kind) {
+  return ({possible_interview:"Possible interview — review",possible_rejection:"Possible rejection — review",reply:"Matched recruiter reply"})[kind] || "Reply — review";
+}
+function renderTracking(state) {
+  const status = state.tracking;
+  el("enable-tracking").disabled = !status?.configured || !state.workerEnabled || status.enabled;
+  el("stop-tracking").disabled = !status?.enabled;
+  el("clear-tracking").disabled = !status;
+  text("tracking-summary",!status ? "Requires the updated backend." : (!status.configured ? "Gmail read-only OAuth not configured" : status.enabled ? "Enabled" : "Off")+" · "+({never:"Not scanned",checking:"Checking",ok:"Last batch checked",empty:"No eligible sent applications yet",partial:"Some original messages could not be matched in Gmail",unavailable:"Last scan unavailable — check OAuth configuration"}[status.result] || "Not scanned")+(status.lastScan ? " · "+new Date(status.lastScan).toLocaleString() : ""));
+  const list = el("tracking-replies");
+  list.replaceChildren();
+  if (!status?.replies?.length) list.append(node("p","No matched recruiter replies recorded.","muted"));
+  for (const reply of status?.replies || []) {
+    const card = node("div","","job-card");
+    const application = state.applications.find(function matchingApplication(item) { return item.id === reply.applicationId; });
+    const role = application ? application.job.company+" · "+application.job.title : "Application #"+reply.applicationId;
+    card.append(node("strong",replyLabel(reply.kind)),node("p",role),node("p",reply.subject),node("p",new Date(reply.receivedAt).toLocaleString(),"muted"));
+    list.append(card);
+  }
+}
+function renderDailyReports(reports) {
+  const list = el("daily-reports");
+  list.replaceChildren();
+  if (!reports?.length) {
+    list.append(node("p","Daily reporting requires the updated backend.","muted"));
+    return;
+  }
+  for (const report of reports) {
+    const card = node("div","","job-card");
+    card.append(node("strong",report.date+" (IST)"),
+      node("p",report.discoveryRuns+" discovery runs · "+report.reportedMatches+" reported matches · "+report.draftsReady+" ready drafts"),
+      node("p",report.attempts+" submission attempts · "+report.emailAccepted+" Gmail accepted · "+report.portalAccepted+" portal accepted"),
+      node("p",report.reservedOrUnclear+" reserved/uncertain · "+report.skipped+" skipped"),
+      node("p",report.replies+" matched replies · "+report.possibleInterviews+" possible interviews · "+report.possibleRejections+" possible rejections","muted"));
+    list.append(card);
+  }
+}
+async function enableTracking() {
+  if (!el("tracking-consent").checked) {
+    text("tracking-status","Confirm read-only tracking consent first.");
+    return;
+  }
+  if (!window.confirm("Allow ID7M to check matched application email headers?")) return;
+  if (await write("tracking",{enabled:true,consent:true},"tracking-status","Reply tracking enabled.")) el("tracking-consent").checked = false;
+}
+async function stopTracking() {
+  if (await write("tracking",{enabled:false},"tracking-status","Reply tracking stopped.")) el("tracking-consent").checked = false;
+}
+async function clearTracking() {
+  if (!window.confirm("Stop tracking and permanently delete the saved reply metadata? Previously matched replies may be found again if tracking is enabled later.")) return;
+  if (await write("tracking/clear",{},"tracking-status","Reply history deleted and tracking stopped.")) el("tracking-consent").checked = false;
+}
 function renderPortalApply(state) {
   const status = state.portalApply;
   const boards = status?.authorizedBoards || [];
@@ -766,3 +829,6 @@ el("enable-email-apply").addEventListener("click",enableEmailApply);
 el("stop-email-apply").addEventListener("click",stopEmailApply);
 el("enable-portal-apply").addEventListener("click",enablePortalApply);
 el("stop-portal-apply").addEventListener("click",stopPortalApply);
+el("enable-tracking").addEventListener("click",enableTracking);
+el("stop-tracking").addEventListener("click",stopTracking);
+el("clear-tracking").addEventListener("click",clearTracking);

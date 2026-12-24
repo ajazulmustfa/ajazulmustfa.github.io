@@ -341,8 +341,15 @@ func (s *Service) deliverReservedEmail(ctx context.Context, sender emailSender, 
 		if err != nil {
 			return err
 		}
+		parsed, err := mail.ReadMessage(bytes.NewReader(message))
+		if err != nil || !outboundMessagePattern.MatchString(parsed.Header.Get("Message-ID")) {
+			return ErrInvalid
+		}
 		status = "uncertain"
 		if send(ctx, sender, recipient, message) == nil {
+			if _, err = tx.Exec(ctx, "UPDATE career_email_apply_attempts SET message_id=$2 WHERE application_id=$1", candidate.id, parsed.Header.Get("Message-ID")); err != nil {
+				return err
+			}
 			status = "sent"
 			if _, err = tx.Exec(ctx, "UPDATE career_applications SET status='applied',notes=left(notes||' | CV sent by email; Gmail accepted it, employer receipt not confirmed.',2000),updated_at=now() WHERE id=$1", candidate.id); err != nil {
 				return err
