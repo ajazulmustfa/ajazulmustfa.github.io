@@ -1,5 +1,7 @@
 import io
 import json
+import re
+from pathlib import Path
 import unittest
 import urllib.error
 from unittest.mock import patch
@@ -35,6 +37,37 @@ class CutoverTests(unittest.TestCase):
                              [check.NEW_API_BASE + "/health", check.NEW_API_BASE + "/admin/career/state"])
             for call in open_request.call_args_list:
                 self.assertEqual(call.args[0].get_header("Origin"), check.FRONTEND)
+
+    def test_old_new_domain_base_still_checked(self):
+        with patch.object(check.urllib.request, "build_opener") as opener:
+            open_request = opener.return_value.open
+            open_request.side_effect = [
+                Response(200, {"status": "success"}),
+                Response(401, {"error": "Valid access token required"}),
+            ]
+            self.assertTrue(check.ready_for_cutover(check.LEGACY_NEW_API_BASE))
+            self.assertEqual([c.args[0].full_url for c in open_request.call_args_list],
+                             [check.LEGACY_NEW_API_BASE + "/health",
+                              check.LEGACY_NEW_API_BASE + "/admin/career/state"])
+
+    def test_nginx_short_route_families_are_forwarded_without_redirects(self):
+        config = (Path(__file__).parent / "nginx" / "api-domain-https.conf").read_text()
+        route = re.search(r"location ~ (\^/[^\n]+) \{", config)
+        self.assertIsNotNone(route)
+        pattern = re.compile(route.group(1))
+        for path in (
+            "/health", "/profile", "/social-links", "/skills", "/projects/stats",
+            "/experience", "/expertise", "/contact-types", "/contact",
+            "/auth/login", "/auth/tab/refresh", "/admin/career/state",
+            "/admin/avatar/render",
+        ):
+            self.assertIsNotNone(pattern.match(path), path)
+        for path in ("/", "/agent/", "/healthcheck", "/administer", "/.well-known/acme-challenge/test"):
+            self.assertIsNone(pattern.match(path), path)
+        self.assertIn("rewrite ^/(.*)$ /api/v1/$1 last;", config)
+        self.assertIn("location /api/ {", config)
+        self.assertIn("proxy_set_header Authorization $http_authorization;", config)
+        self.assertIn("location ^~ /.well-known/acme-challenge/ {", config)
 
     def test_bad_tls_http_or_cors_blocks_cutover(self):
         for response in (OSError("TLS failed"), Response(302, {}),

@@ -261,13 +261,27 @@ def public_origin():
     return origin
 
 
+def public_api_prefix(origin):
+    # Keep current deployment installations compatible until the operator
+    # activates and verifies the short Nginx routes.
+    prefix = os.environ.get("PORTFOLIO_PUBLIC_API_PREFIX", "/api/v1").strip()
+    if prefix not in ("", "/api/v1") or (not prefix and origin != NEW_PUBLIC):
+        raise DeployError("Invalid PORTFOLIO_PUBLIC_API_PREFIX")
+    return prefix
+
+
 def healthy(new, public=True):
-    for base in ((LOCAL, public_origin()) if public else (LOCAL,)):
-        if not check_endpoint(base, "/api/v1/health", 200, {"status": "success"}):
+    # Local legacy routes are retained for rollback to an older approved binary.
+    targets = [(LOCAL, "/api/v1")]
+    if public:
+        origin = public_origin()
+        targets.append((origin, public_api_prefix(origin)))
+    for base, prefix in targets:
+        if not check_endpoint(base, prefix + "/health", 200, {"status": "success"}):
             return False
         if new:
             for path in ("state", "messages", "resume"):
-                if not check_endpoint(base, "/api/v1/admin/career/" + path, 401,
+                if not check_endpoint(base, prefix + "/admin/career/" + path, 401,
                                       {"error": "Valid access token required"}):
                     return False
     return True

@@ -61,7 +61,7 @@ func TestProjectFiltering(t *testing.T) {
 }
 
 func TestContact(t *testing.T) {
-	const valid = `{"name":" Jane Doe ","email":"jane@example.com","type":"Backend development","message":"Hello"}`
+	const valid = `{"name":" Jane Doe ","email":"jane@example.com","type":"Full-time opportunity","message":"Hello"}`
 	sender := &contactTestSender{t: t}
 	router := NewRouter(sender.send)
 
@@ -148,7 +148,7 @@ type contactTestSender struct {
 
 func (s *contactTestSender) send(_ context.Context, req models.ContactRequest) error {
 	s.calls++
-	if req.Name != "Jane Doe" || req.Type != "Backend development" {
+	if req.Name != "Jane Doe" || req.Type != "Full-time opportunity" {
 		s.t.Errorf("unexpected request: %+v", req)
 	}
 	return nil
@@ -156,4 +156,51 @@ func (s *contactTestSender) send(_ context.Context, req models.ContactRequest) e
 
 func failingSender(context.Context, models.ContactRequest) error {
 	return errors.New("provider unavailable")
+}
+
+func TestShortAndLegacyReadRoutes(t *testing.T) {
+	router := NewRouter(fakeSender)
+	for _, path := range []string{
+		"/health", "/profile", "/social-links", "/skills", "/projects?type=backend",
+		"/projects/stats", "/experience", "/expertise", "/contact-types",
+	} {
+		short := authRequest(router, http.MethodGet, path, "", "")
+		legacy := authRequest(router, http.MethodGet, legacyAPIPrefix+path, "", "")
+		if short.Code != http.StatusOK || legacy.Code != short.Code ||
+			short.Body.String() != legacy.Body.String() {
+			t.Errorf("%s: short=%d legacy=%d", path, short.Code, legacy.Code)
+		}
+	}
+	for _, path := range []string{"/admin/career/missing", "/api/v2/health", "/projects/missing"} {
+		result := authRequest(router, http.MethodGet, path, "", "")
+		if result.Code != http.StatusNotFound || !json.Valid(result.Body.Bytes()) {
+			t.Errorf("%s: expected JSON 404, got %d", path, result.Code)
+		}
+	}
+	if result := authRequest(router, http.MethodPost, "/health", "", "{}"); result.Code != http.StatusMethodNotAllowed {
+		t.Errorf("wrong method: got %d", result.Code)
+	}
+}
+
+func TestShortAPIPreservesStaticFrontend(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"index.html", "agent/index.html", "js/config.js"} {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(name), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("FRONTEND_DIR", dir)
+	router := NewRouter(fakeSender)
+	for path, expected := range map[string]string{
+		"/": "index.html", "/agent/": "agent/index.html", "/js/config.js": "js/config.js",
+	} {
+		result := authRequest(router, http.MethodGet, path, "", "")
+		if result.Code != http.StatusOK || result.Body.String() != expected {
+			t.Errorf("static %s: %d %s", path, result.Code, result.Body)
+		}
+	}
 }

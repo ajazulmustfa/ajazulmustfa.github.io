@@ -441,3 +441,60 @@ func TestUnconfiguredBasicAuthDoesNotDisableBrowserLogin(t *testing.T) {
 		}
 	}
 }
+
+func TestShortRoutesPreserveAuthAndSharedLoginLimit(t *testing.T) {
+	configureAuth(t)
+	t.Setenv("CONTACT_ALLOWED_ORIGIN", "https://ajazul.is-a.dev")
+	router := NewRouter(fakeSender)
+	body, _ := json.Marshal(models.LoginRequest{Email: testEmail, Password: testPassword})
+
+	for _, prefix := range []string{"", legacyAPIPrefix} {
+		result := authRequest(router, http.MethodPost, prefix+"/auth/login", "", string(body))
+		if result.Code != http.StatusUnauthorized || result.Header().Get("WWW-Authenticate") != apiBasicChallenge {
+			t.Fatalf("Basic Auth was not enforced for prefix %q", prefix)
+		}
+		result = authRequest(router, http.MethodGet, prefix+"/admin/career/state", "", "")
+		if result.Code != http.StatusUnauthorized {
+			t.Fatalf("Bearer Auth was not enforced for prefix %q", prefix)
+		}
+	}
+
+	request := httptest.NewRequest(http.MethodPost, "/auth/login", bytes.NewReader(body))
+	request.SetBasicAuth(testAPIUsername, testAPIPassword)
+	request.Header.Set("Content-Type", "application/json")
+	result := httptest.NewRecorder()
+	router.ServeHTTP(result, request)
+	var token models.TokenResponse
+	if result.Code != http.StatusOK || json.Unmarshal(result.Body.Bytes(), &token) != nil || token.AccessToken == "" {
+		t.Fatal("short login failed")
+	}
+	for _, prefix := range []string{"", legacyAPIPrefix} {
+		result = authRequest(router, http.MethodGet, prefix+"/auth/me", token.AccessToken, "")
+		if result.Code != http.StatusOK {
+			t.Fatalf("shared token rejected for prefix %q", prefix)
+		}
+		request = httptest.NewRequest(http.MethodOptions, prefix+"/admin/career/state", nil)
+		request.Header.Set("Origin", "https://ajazul.is-a.dev")
+		result = httptest.NewRecorder()
+		router.ServeHTTP(result, request)
+		if result.Code != http.StatusNoContent || result.Header().Get("Access-Control-Allow-Origin") != "https://ajazul.is-a.dev" {
+			t.Fatalf("CORS failed for prefix %q", prefix)
+		}
+	}
+
+	// The first three login requests used the same limiter.
+	for i := 0; i < 5; i++ {
+		prefix := ""
+		if i%2 == 0 {
+			prefix = legacyAPIPrefix
+		}
+		result = authRequest(router, http.MethodPost, prefix+"/auth/login", "", string(body))
+		if result.Code != http.StatusUnauthorized {
+			t.Fatalf("attempt %d: HTTP %d", i, result.Code)
+		}
+	}
+	result = authRequest(router, http.MethodPost, "/auth/tab/login", "", string(body))
+	if result.Code != http.StatusTooManyRequests {
+		t.Fatalf("short and old login paths did not share rate limit: %d", result.Code)
+	}
+}

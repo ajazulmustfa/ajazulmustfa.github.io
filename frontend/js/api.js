@@ -1,6 +1,8 @@
-const baseURL = (window.PORTFOLIO_API_BASE || "").replace(/\/$/, "");
+const configuredBase = (window.PORTFOLIO_API_BASE || "").trim();
+const baseURL = configuredBase.replace(/\/$/, "");
 
-export const hasLiveAPI = Boolean(baseURL);
+// "/" explicitly selects a same-origin Go server; "" still selects Pages snapshots.
+export const hasLiveAPI = configuredBase === "/" || Boolean(baseURL);
 
 async function request(url, options = {}) {
   const response = await fetch(url, {
