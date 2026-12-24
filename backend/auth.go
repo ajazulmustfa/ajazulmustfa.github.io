@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"net/mail"
@@ -246,6 +247,77 @@ func getClaims(c *gin.Context) *models.Claims {
 func unauthorized(c *gin.Context) {
 	c.Header("WWW-Authenticate", "Bearer")
 	utils.Error(c, http.StatusUnauthorized, "Valid access token required")
+}
+
+
+const apiBasicChallenge = `Basic realm="ID7M API", charset="UTF-8"`
+
+// apiBasicAuth gates the non-renewable client login. Browser tab login
+// deliberately uses separate admin password authentication.
+type apiBasicAuth struct {
+	usernameHash [32]byte
+	passwordHash [32]byte
+}
+
+func apiBasicAuthFromEnv() *apiBasicAuth {
+	username := os.Getenv("API_BASIC_USERNAME")
+	password := os.Getenv("API_BASIC_PASSWORD")
+	if !validAPIUsername(username) || len(password) != 64 {
+		return nil
+	}
+	// Use a dedicated, randomly generated 32-byte secret encoded as hex.
+	if _, err := hex.DecodeString(password); err != nil {
+		return nil
+	}
+	return &apiBasicAuth{
+		usernameHash: sha256.Sum256([]byte(username)),
+		passwordHash: sha256.Sum256([]byte(password)),
+	}
+}
+
+func validAPIUsername(username string) bool {
+	if len(username) == 0 || len(username) > 128 {
+		return false
+	}
+	for _, ch := range username {
+		if ch < 33 || ch > 126 || ch == ':' {
+			return false
+		}
+	}
+	return true
+}
+
+func (a *apiBasicAuth) require(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	if a == nil {
+		utils.Error(c, http.StatusServiceUnavailable, "API client login is not configured")
+		return
+	}
+
+	headers := c.Request.Header.Values("Authorization")
+	if len(headers) != 1 || len(headers[0]) > 1024 {
+		basicUnauthorized(c)
+		return
+	}
+	username, password, ok := c.Request.BasicAuth()
+	if !ok {
+		basicUnauthorized(c)
+		return
+	}
+	usernameHash := sha256.Sum256([]byte(username))
+	passwordHash := sha256.Sum256([]byte(password))
+	valid := subtle.ConstantTimeCompare(usernameHash[:], a.usernameHash[:]) &
+		subtle.ConstantTimeCompare(passwordHash[:], a.passwordHash[:])
+	if valid != 1 {
+		basicUnauthorized(c)
+		return
+	}
+	c.Next()
+}
+
+func basicUnauthorized(c *gin.Context) {
+	c.Header("WWW-Authenticate", apiBasicChallenge)
+	utils.Error(c, http.StatusUnauthorized, "Valid API client credentials required")
 }
 
 func (s *AuthService) LoginHandler(c *gin.Context) {
