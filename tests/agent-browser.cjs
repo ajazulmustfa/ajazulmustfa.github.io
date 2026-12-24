@@ -17,6 +17,7 @@ let releaseIdentity = null;
 let identityGate = null;
 const advancedJob = { ...sample, id: 11, provider:"ashby", date:sample.publishedAt,dateKind:"published or republished" };
 const careerState = {sources:[],runs:[],jobs:[],applications:[],aiAvailable:true,chatDiscoveryAvailable:true,pdfAvailable:false,workerEnabled:true,
+  emailApply:{enabled:false,configured:true,resumeReady:true,dailyLimit:1,recipients:"",attempts:0,sent:0,uncertain:0,skipped:0},
   preparation:{enabled:false,dailyLimit:3,attempts:0,ready:0,running:0,retry:0,failed:0,cancelled:0},
   settings:{enabled:false,intervalHours:24,filters:{location:"",workplace:"",minYears:2,maxYears:3,hours:72,includeUnknownDate:false}}};
 
@@ -37,6 +38,13 @@ function mockCareer(route,path) {
   if(path.endsWith("/sources")) {
     assert.equal(body.confirmed,true);
     careerState.sources.push({...body,id:careerState.sources.length+1,verifiedAt:sample.publishedAt});
+  } else if(path.endsWith("/email-apply")) {
+    if(body.enabled) {
+      assert.equal(body.consent,true);
+      assert.equal(body.dailyLimit,1);
+      assert.equal(body.recipients,"ashby:example=careers@example.com");
+    }
+    careerState.emailApply={...careerState.emailApply,...body};
   } else if(path.endsWith("/preparation")) {
     assert.equal(body.resumeConsent,body.enabled);
     assert.equal(body.dailyLimit,3);
@@ -355,6 +363,14 @@ async function testCareerV1(page) {
   await page.locator("#save-preparation").click();
   await page.locator("#preparation-summary").filter({hasText:"Enabled (drafts only)"}).waitFor();
   assert.equal(careerState.applications[0].status,"approved");
+  await page.locator("#email-recipients").fill("ashby:example=careers@example.com");
+  await page.locator("#email-consent").check();
+  page.once("dialog", function approveEmailApply(dialog) { return dialog.accept(); });
+  await page.locator("#enable-email-apply").click();
+  await page.locator("#email-apply-summary").filter({hasText:"Enabled (eligible email applications only)"}).waitFor();
+  assert.equal(careerState.applications[0].status,"approved");
+  await page.locator("#stop-email-apply").click();
+  await page.locator("#email-apply-summary").filter({hasText:"Off ·"}).waitFor();
   await page.locator("#stop-preparation").click();
   await page.locator("#preparation-summary").filter({hasText:"Off ·"}).waitFor();
   assert.equal(careerState.preparation.enabled,false);
