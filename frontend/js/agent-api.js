@@ -1,20 +1,21 @@
-const configuredBase = (window.PORTFOLIO_API_BASE || "").trim().replace(/\/$/, "");
+const rawBase = (window.PORTFOLIO_API_BASE || "").trim();
+const configuredBase = rawBase.replace(/\/$/, "");
 
 function validBase(base) {
-  if (base === "/api/v1") {
+  if (base === "/" || base === "/api/v1") {
     return window.location.protocol === "https:" ||
       (window.location.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname));
   }
   try {
     const url = new URL(base);
-    return url.protocol === "https:" && url.pathname === "/api/v1" &&
+    return url.protocol === "https:" && (url.pathname === "/" || url.pathname === "/api/v1") &&
       !url.username && !url.password && !url.search && !url.hash;
   } catch {
     return false;
   }
 }
 
-export const agentAPIAvailable = validBase(configuredBase);
+export const agentAPIAvailable = validBase(rawBase === "/" ? rawBase : configuredBase);
 
 async function request(path, method, token, body, raw = false, options = {}) {
   if (!agentAPIAvailable) {
