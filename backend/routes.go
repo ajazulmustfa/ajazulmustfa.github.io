@@ -32,7 +32,7 @@ func newRouterWithCareer(send handlers.SendContactFunc, pool *pgxpool.Pool, care
 
 	auth, _ := AuthFromEnv()
 
-	api := router.Group("/api/v1")
+	api := router.Group("")
 	registerPublicRoutes(api, send)
 	registerAuthRoutes(api, auth)
 	registerAdminRoutes(api, auth, pool, careerService)
@@ -103,8 +103,32 @@ type siteHandler struct {
 	files http.Handler
 }
 
+// Old clients use the same router, middleware and rate-limit counters as
+// the canonical short paths. Never redirect a request carrying credentials.
+const legacyAPIPrefix = "/api/v1"
+
+func isAPIPath(path string) bool {
+	segment, _, _ := strings.Cut(strings.TrimPrefix(path, "/"), "/")
+	switch segment {
+	case "api", "auth", "admin", "health", "profile", "social-links", "skills",
+		"projects", "experience", "expertise", "contact-types", "contact":
+		return true
+	default:
+		return false
+	}
+}
+
 func (h *siteHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/") {
+	if strings.HasPrefix(r.URL.Path, legacyAPIPrefix+"/") {
+		// Clone before modifying the path; preserve headers, body, query and method.
+		r = r.Clone(r.Context())
+		r.URL.Path = strings.TrimPrefix(r.URL.Path, legacyAPIPrefix)
+		r.URL.RawPath = ""
+		r.RequestURI = r.URL.RequestURI()
+		h.api.ServeHTTP(w, r)
+		return
+	}
+	if isAPIPath(r.URL.Path) {
 		h.api.ServeHTTP(w, r)
 		return
 	}
