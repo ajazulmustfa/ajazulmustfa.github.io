@@ -42,8 +42,8 @@ jobs:
           url = os.environ.get("API_BASE", "").strip().rstrip("/")
           if url:
               parsed = urlsplit(url)
-              if parsed.scheme != "https" or not parsed.hostname or parsed.path != "/api/v1" or parsed.username or parsed.password or parsed.query or parsed.fragment:
-                  raise SystemExit("PORTFOLIO_API_BASE must be an HTTPS URL ending in /api/v1")
+              if parsed.scheme != "https" or not parsed.hostname or parsed.path not in ("", "/api/v1") or parsed.username or parsed.password or parsed.query or parsed.fragment:
+                  raise SystemExit("PORTFOLIO_API_BASE must be an HTTPS origin (legacy /api/v1 also accepted during migration)")
           with open("frontend/js/config.js", "w") as output:
               output.write("window.PORTFOLIO_API_BASE = " + json.dumps(url) + ";\n")
           PY
