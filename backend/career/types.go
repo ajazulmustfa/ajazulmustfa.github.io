@@ -64,11 +64,12 @@ type Settings struct {
 }
 
 type Application struct {
-	ID        int64     `json:"id"`
-	Job       Job       `json:"job"`
-	Status    string    `json:"status"`
-	Notes     string    `json:"notes"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	ID          int64     `json:"id"`
+	Job         Job       `json:"job"`
+	Status      string    `json:"status"`
+	Notes       string    `json:"notes"`
+	UpdatedAt   time.Time `json:"updatedAt"`
+	EmailStatus string    `json:"emailStatus"`
 }
 
 type Message struct {
