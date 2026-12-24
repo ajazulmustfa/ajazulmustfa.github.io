@@ -386,6 +386,61 @@ func TestCareerPostgres(t *testing.T) {
 	if claim, err := s.claimPreparation(ctx, time.Now()); err != nil || claim.ID != 0 {
 		t.Fatal("daily cap not enforced", err)
 	}
+	if candidate, err := s.reserveEmailApplication(ctx); err != nil || candidate.id != 0 {
+		t.Fatal("email apply must default off", err)
+	}
+	if err := s.SaveEmailApplySettings(ctx, EmailApplySettings{Enabled: true, DailyLimit: 1, Recipients: "ashby:example=careers@example.com"}); !errors.Is(err, ErrInvalid) {
+		t.Fatal("email sending accepted without consent", err)
+	}
+	t.Setenv("CAREER_APPLY_GMAIL", "test@gmail.com")
+	t.Setenv("CAREER_APPLY_GMAIL_APP_PASSWORD", "fakepassword1234")
+	currentProfile, err := s.ApplicantProfile(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	currentProfile.Profile = ApplicantProfile{FirstName: "Test", LastName: "Applicant", Email: "test@gmail.com"}
+	if _, err = s.SaveApplicantProfile(ctx, currentProfile); err != nil {
+		t.Fatal(err)
+	}
+	// Fixture only: avoid PDF parsing dependency and real SMTP for this transaction test.
+	if _, err := pool.Exec(ctx, "UPDATE career_email_apply_settings SET resume_pdf=$1 WHERE id=1", []byte("%PDF-1.4 fixture")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE career_opportunities SET data=jsonb_set(data,'{description}',to_jsonb($1::text)) WHERE id IN (SELECT opportunity_id FROM career_applications WHERE status='review')", "Golang, 2-3 years of experience. To apply, email your CV to careers@example.com."); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveEmailApplySettings(ctx, EmailApplySettings{Enabled: true, DailyLimit: 1, Recipients: "ashby:example=careers@example.com", Consent: true}); err != nil {
+		t.Fatal("email consent", err)
+	}
+	candidate, err := s.reserveEmailApplication(ctx)
+	if err != nil || candidate.id == 0 {
+		t.Fatal("email attempt not reserved", err)
+	}
+	if err = s.deliverReservedEmail(ctx, emailSenderFromEnv(), candidate, candidate.job, acceptFixtureEmail); err != nil {
+		t.Fatal("mock delivery", err)
+	}
+	emailStatus, err := s.EmailApplyStatus(ctx)
+	if err != nil || emailStatus.Sent != 1 || emailStatus.Attempts != 1 {
+		t.Fatal("delivery evidence missing", emailStatus, err)
+	}
+	allApplications, err := s.Applications(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, app := range allApplications {
+		if app.ID == candidate.id && (app.Status != "applied" || app.EmailStatus != "sent") {
+			t.Fatal("confirmed email not reflected in application status", app)
+		}
+	}
+	if next, err := s.reserveEmailApplication(ctx); err != nil || next.id != 0 {
+		t.Fatal("duplicate send or cap not enforced", err)
+	}
+	if err := s.SaveEmailResume(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if state, err := s.EmailApplyStatus(ctx); err != nil || state.Enabled || state.ResumeReady {
+		t.Fatal("CV deletion did not revoke sending", err)
+	}
 	if err := s.SavePreparationSettings(ctx, PreparationSettings{Enabled: true, DailyLimit: 2, ResumeConsent: true}); err != nil {
 		t.Fatal("increase preparation cap", err)
 	}
