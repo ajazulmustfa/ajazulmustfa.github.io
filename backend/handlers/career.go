@@ -25,6 +25,9 @@ func RegisterCareer(admin *gin.RouterGroup, service *career.Service) {
 	routes.POST("/discovery", middleware.RateLimit(6), h.Discover)
 	routes.POST("/settings", h.Settings)
 	routes.POST("/preparation", middleware.RateLimit(6), h.PreparationSettings)
+	routes.POST("/email-apply", middleware.RateLimit(6), h.EmailApplySettings)
+	routes.POST("/email-apply/resume", middleware.RateLimit(4), h.EmailResume)
+	routes.POST("/email-apply/resume/delete", middleware.RateLimit(4), h.DeleteEmailResume)
 	routes.GET("/resume", h.Resume)
 	routes.POST("/resume", h.SaveResume)
 	routes.POST("/resume/pdf", middleware.RateLimit(5), h.PDF)
@@ -86,6 +89,7 @@ func decodeCareer(c *gin.Context, value any, limit int64) bool {
 }
 
 func (h *CareerHandler) State(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
 	ctx, cancel := careerContext(c)
 	defer cancel()
 	sources, err := h.service.Sources(ctx)
@@ -118,6 +122,11 @@ func (h *CareerHandler) State(c *gin.Context) {
 		careerResponse(c, nil, err)
 		return
 	}
+	emailApply, err := h.service.EmailApplyStatus(ctx)
+	if err != nil {
+		careerResponse(c, nil, err)
+		return
+	}
 	// Descriptions are only retrieved in the AI's bounded read-only tool, not each poll.
 	for i := range jobs {
 		jobs[i].Description = ""
@@ -125,7 +134,7 @@ func (h *CareerHandler) State(c *gin.Context) {
 	for i := range apps {
 		apps[i].Job.Description = ""
 	}
-	careerResponse(c, gin.H{"sources": sources, "runs": runs, "jobs": jobs, "settings": settings, "applications": apps, "preparation": preparation, "aiAvailable": h.service.AIAvailable(), "aiStatus": h.service.AIStatus(), "pdfAvailable": h.service.PDFAvailable(), "workerEnabled": h.service.WorkerEnabled(), "chatDiscoveryAvailable": h.service.WorkerEnabled() && h.service.AIAvailable()}, nil)
+	careerResponse(c, gin.H{"sources": sources, "runs": runs, "jobs": jobs, "settings": settings, "applications": apps, "preparation": preparation, "emailApply": emailApply, "aiAvailable": h.service.AIAvailable(), "aiStatus": h.service.AIStatus(), "pdfAvailable": h.service.PDFAvailable(), "workerEnabled": h.service.WorkerEnabled(), "chatDiscoveryAvailable": h.service.WorkerEnabled() && h.service.AIAvailable()}, nil)
 }
 func (h *CareerHandler) AddSource(c *gin.Context) {
 	var input struct {
@@ -335,4 +344,33 @@ func (h *CareerHandler) PreparationSettings(c *gin.Context) {
 	ctx, cancel := careerContext(c)
 	defer cancel()
 	done(c, h.service.SavePreparationSettings(ctx, input))
+}
+
+func (h *CareerHandler) EmailApplySettings(c *gin.Context) {
+	var input career.EmailApplySettings
+	if !decodeCareer(c, &input, 16000) {
+		return
+	}
+	ctx, cancel := careerContext(c)
+	defer cancel()
+	done(c, h.service.SaveEmailApplySettings(ctx, input))
+}
+
+func (h *CareerHandler) EmailResume(c *gin.Context) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, career.MaxPDFBytes)
+	defer c.Request.Body.Close()
+	raw, err := io.ReadAll(c.Request.Body)
+	if err != nil || len(raw) == 0 {
+		careerResponse(c, nil, career.ErrInvalid)
+		return
+	}
+	ctx, cancel := careerContext(c)
+	defer cancel()
+	done(c, h.service.SaveEmailResume(ctx, raw))
+}
+
+func (h *CareerHandler) DeleteEmailResume(c *gin.Context) {
+	ctx, cancel := careerContext(c)
+	defer cancel()
+	done(c, h.service.SaveEmailResume(ctx, nil))
 }
