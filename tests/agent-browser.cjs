@@ -17,6 +17,7 @@ let releaseIdentity = null;
 let identityGate = null;
 const advancedJob = { ...sample, id: 11, provider:"ashby", date:sample.publishedAt,dateKind:"published or republished" };
 const careerState = {sources:[],runs:[],jobs:[],applications:[],aiAvailable:true,chatDiscoveryAvailable:true,pdfAvailable:false,workerEnabled:true,
+  portalApply:{enabled:false,authorizedBoards:["example"],resumeReady:true,dailyLimit:1,boards:"",attempts:0,sent:0,uncertain:0,skipped:0},
   emailApply:{enabled:false,configured:true,resumeReady:true,dailyLimit:1,recipients:"",attempts:0,sent:0,uncertain:0,skipped:0},
   preparation:{enabled:false,dailyLimit:3,attempts:0,ready:0,running:0,retry:0,failed:0,cancelled:0},
   settings:{enabled:false,intervalHours:24,filters:{location:"",workplace:"",minYears:2,maxYears:3,hours:72,includeUnknownDate:false}}};
@@ -38,6 +39,8 @@ function mockCareer(route,path) {
   if(path.endsWith("/sources")) {
     assert.equal(body.confirmed,true);
     careerState.sources.push({...body,id:careerState.sources.length+1,verifiedAt:sample.publishedAt});
+  } else if(path.endsWith("/portal-apply")) {
+    careerState.portalApply={...careerState.portalApply,...body};
   } else if(path.endsWith("/email-apply")) {
     if(body.enabled) {
       assert.equal(body.consent,true);
@@ -371,6 +374,12 @@ async function testCareerV1(page) {
   assert.equal(careerState.applications[0].status,"approved");
   await page.locator("#stop-email-apply").click();
   await page.locator("#email-apply-summary").filter({hasText:"Off ·"}).waitFor();
+  await page.locator("#portal-boards").fill("example");
+  await page.locator("#portal-consent").check();
+  await page.locator("#enable-portal-apply").click();
+  await page.locator("#portal-apply-summary").filter({hasText:"Enabled ·"}).waitFor();
+  await page.locator("#stop-portal-apply").click();
+  await page.locator("#portal-apply-summary").filter({hasText:"Off ·"}).waitFor();
   await page.locator("#stop-preparation").click();
   await page.locator("#preparation-summary").filter({hasText:"Off ·"}).waitFor();
   assert.equal(careerState.preparation.enabled,false);
