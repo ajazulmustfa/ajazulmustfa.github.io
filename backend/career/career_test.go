@@ -386,6 +386,15 @@ func TestCareerPostgres(t *testing.T) {
 	if claim, err := s.claimPreparation(ctx, time.Now()); err != nil || claim.ID != 0 {
 		t.Fatal("daily cap not enforced", err)
 	}
+	if err := s.SavePreparationSettings(ctx, PreparationSettings{Enabled: true, DailyLimit: 2, ResumeConsent: true}); err != nil {
+		t.Fatal("increase preparation cap", err)
+	}
+	if _, err := pool.Exec(ctx, "DELETE FROM career_sources"); err != nil {
+		t.Fatal("remove employer source", err)
+	}
+	if claim, err := s.claimPreparation(ctx, time.Now()); err != nil || claim.ID != 0 {
+		t.Fatal("removed employer source still eligible", err)
+	}
 	if err := s.SavePreparationSettings(ctx, PreparationSettings{DailyLimit: 1}); err != nil {
 		t.Fatal("stop failed", err)
 	}
