@@ -225,8 +225,10 @@ The internal rewrite preserves the request method, body and query string and
 uses the existing API proxy, authentication and rate limiter. Do not add a
 second server block or replace the existing /api/ proxy. Check that no existing
 exact location conflicts. Run `sudo nginx -t && sudo systemctl reload nginx`.
-Test both HTTPS login URLs in Postman using the same valid admin credentials;
-never publish passwords or tokens. Both should return the same response schema.
+After configuring the API client Basic Auth settings described in
+[Admin API authentication](../backend/AUTH_SETUP.md), test both HTTPS login
+URLs in Postman using the same Basic Auth and admin login credentials.
+Never publish passwords or tokens. Both should return the same response schema.
 Check health and confirm an unauthenticated protected API still returns 401.
 If validation fails, restore the backed-up configuration and validate before
 reloading. This is a manual Nginx change, not applied by backend CI/CD or by

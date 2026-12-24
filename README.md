@@ -58,7 +58,7 @@ Try http://localhost:8080/api/v1/profile or use Postman.
 | GET | /api/v1/projects/stats | Single project details |
 | GET | /api/v1/contact-types | Accepted inquiry types |
 | POST | /api/v1/contact | Validate and send an inquiry |
-| POST | /api/v1/auth/login | Exchange admin credentials for a JWT |
+| POST | /api/v1/auth/login | Basic Auth client credentials + admin login JSON → JWT |
 | GET | /api/v1/auth/me | Authenticated identity |
 | POST | /api/v1/auth/logout | Revoke the current access token in this process |
 | GET | /api/v1/admin/overview | Admin-only summary |
@@ -70,7 +70,7 @@ Try http://localhost:8080/api/v1/profile or use Postman.
 
 ## Authentication
 
-Public portfolio APIs remain accessible to visitors. Admin APIs use short-lived JWT bearer tokens and a separate role authorization middleware. The backend uses bcrypt hashes and a randomly generated signing secret. See [admin setup](backend/AUTH_SETUP.md) for local configuration, Postman requests, and limitations.
+Public portfolio APIs remain accessible to visitors. Admin APIs use short-lived JWT bearer tokens and a separate role authorization middleware. The backend uses bcrypt hashes and a randomly generated signing secret. Private client login additionally requires server-configured Basic Auth. Browser tab login continues to use admin credentials without the client secret. See [admin setup](backend/AUTH_SETUP.md) for local configuration, Postman requests, and limitations.
 
 ## Test
 

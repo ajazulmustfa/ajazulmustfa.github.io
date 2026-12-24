@@ -19,6 +19,8 @@ import (
 
 const testEmail = "admin@example.com"
 const testPassword = "test-only-admin-password"
+const testAPIUsername = "test-client"
+const testAPIPassword = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
 func configureAuth(t *testing.T) []byte {
 	t.Helper()
@@ -35,6 +37,8 @@ func configureAuth(t *testing.T) []byte {
 	t.Setenv("ADMIN_EMAIL", testEmail)
 	t.Setenv("ADMIN_PASSWORD_HASH", string(hash))
 	t.Setenv("JWT_SECRET", base64.StdEncoding.EncodeToString(key))
+	t.Setenv("API_BASIC_USERNAME", testAPIUsername)
+	t.Setenv("API_BASIC_PASSWORD", testAPIPassword)
 	return key
 }
 
@@ -49,10 +53,20 @@ func authRequest(router http.Handler, method, path, token, body string) *httptes
 	return response
 }
 
+
+func basicLoginRequest(router http.Handler, username, password, body string) *httptest.ResponseRecorder {
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", strings.NewReader(body))
+	request.SetBasicAuth(username, password)
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	return response
+}
+
 func login(t *testing.T, router http.Handler) string {
 	t.Helper()
 	body, _ := json.Marshal(models.LoginRequest{Email: testEmail, Password: testPassword})
-	response := authRequest(router, http.MethodPost, "/api/v1/auth/login", "", string(body))
+	response := basicLoginRequest(router, testAPIUsername, testAPIPassword, string(body))
 	if response.Code != http.StatusOK {
 		t.Fatalf("login HTTP %d: %s", response.Code, response.Body)
 	}
@@ -84,13 +98,13 @@ func TestAuthFlow(t *testing.T) {
 	}
 
 	wrong := `{"email":"admin@example.com","password":"wrong-password"}`
-	if result := authRequest(router, http.MethodPost, "/api/v1/auth/login", "", wrong); result.Code != http.StatusUnauthorized {
+	if result := basicLoginRequest(router, testAPIUsername, testAPIPassword, wrong); result.Code != http.StatusUnauthorized {
 		t.Fatalf("wrong credentials HTTP %d", result.Code)
 	}
 
 	// A caller cannot supply their own role in the login request.
 	roleInjection := `{"email":"admin@example.com","password":"test-only-admin-password","role":"admin"}`
-	if result := authRequest(router, http.MethodPost, "/api/v1/auth/login", "", roleInjection); result.Code != http.StatusBadRequest {
+	if result := basicLoginRequest(router, testAPIUsername, testAPIPassword, roleInjection); result.Code != http.StatusBadRequest {
 		t.Fatalf("unexpected role accepted: HTTP %d", result.Code)
 	}
 
@@ -213,6 +227,8 @@ func TestDisabledAuthAndLoginRateLimit(t *testing.T) {
 	t.Setenv("ADMIN_EMAIL", "")
 	t.Setenv("ADMIN_PASSWORD_HASH", "")
 	t.Setenv("JWT_SECRET", "")
+	t.Setenv("API_BASIC_USERNAME", "")
+	t.Setenv("API_BASIC_PASSWORD", "")
 	router := NewRouter(fakeSender)
 
 	if result := authRequest(router, http.MethodPost, "/api/v1/auth/login", "", "{}"); result.Code != http.StatusServiceUnavailable {
@@ -225,12 +241,12 @@ func TestDisabledAuthAndLoginRateLimit(t *testing.T) {
 	configureAuth(t)
 	router = NewRouter(fakeSender)
 	for i := 0; i < 8; i++ {
-		result := authRequest(router, http.MethodPost, "/api/v1/auth/login", "", `{"email":"admin@example.com","password":"bad"}`)
+		result := basicLoginRequest(router, testAPIUsername, testAPIPassword, `{"email":"admin@example.com","password":"bad"}`)
 		if result.Code != http.StatusUnauthorized {
 			t.Fatalf("attempt %d HTTP %d", i, result.Code)
 		}
 	}
-	result := authRequest(router, http.MethodPost, "/api/v1/auth/login", "", "{}")
+	result := authRequest(router, http.MethodPost, "/api/v1/auth/tab/login", "", "{}")
 	if result.Code != http.StatusTooManyRequests || result.Header().Get("Retry-After") == "" {
 		t.Fatalf("login limit HTTP %d", result.Code)
 	}
@@ -312,5 +328,116 @@ func TestTabAbsoluteExpiry(t *testing.T) {
 	}
 	if _, err := auth.Verify(session.AccessToken); err == nil {
 		t.Fatal("expired tab-family JWT accepted")
+	}
+}
+
+func TestAPIClientBasicAuth(t *testing.T) {
+	configureAuth(t)
+	router := NewRouter(fakeSender)
+	body, _ := json.Marshal(models.LoginRequest{Email: testEmail, Password: testPassword})
+
+	for _, authorization := range []string{"", "Bearer fake", "Basic invalid-base64"} {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		if authorization != "" {
+			req.Header.Set("Authorization", authorization)
+		}
+		result := httptest.NewRecorder()
+		router.ServeHTTP(result, req)
+		if result.Code != http.StatusUnauthorized ||
+			result.Header().Get("WWW-Authenticate") != apiBasicChallenge ||
+			result.Header().Get("Cache-Control") != "no-store" ||
+			bytes.Contains(result.Body.Bytes(), []byte("access_token")) {
+			t.Fatal("missing, malformed or wrong-scheme client authorization was accepted or improperly challenged")
+		}
+	}
+
+	for _, credentials := range [][2]string{
+		{"wrong-client", testAPIPassword},
+		{testAPIUsername, strings.Repeat("f", 64)},
+	} {
+		result := basicLoginRequest(router, credentials[0], credentials[1], string(body))
+		if result.Code != http.StatusUnauthorized || result.Header().Get("WWW-Authenticate") != apiBasicChallenge {
+			t.Fatalf("incorrect client credentials HTTP %d", result.Code)
+		}
+		if strings.Contains(result.Body.String(), testAPIPassword) {
+			t.Fatal("API password leaked")
+		}
+	}
+
+	// Duplicate Authorization headers must not select a preferred credential.
+	duplicate := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", bytes.NewReader(body))
+	duplicate.Header.Set("Content-Type", "application/json")
+	duplicate.SetBasicAuth(testAPIUsername, testAPIPassword)
+	duplicate.Header.Add("Authorization", "Bearer other")
+	result := httptest.NewRecorder()
+	router.ServeHTTP(result, duplicate)
+	if result.Code != http.StatusUnauthorized {
+		t.Fatalf("duplicate client authorization HTTP %d", result.Code)
+	}
+
+	// Valid Basic Auth is not enough for a JWT.
+	wrongAdmin := `{"email":"admin@example.com","password":"bad"}`
+	result = basicLoginRequest(router, testAPIUsername, testAPIPassword, wrongAdmin)
+	if result.Code != http.StatusUnauthorized || bytes.Contains(result.Body.Bytes(), []byte("access_token")) {
+		t.Fatal("API client bypassed admin password authentication")
+	}
+
+	// Basic Auth plus valid admin login issues the normal Bearer token.
+	token := login(t, router)
+	if result := authRequest(router, http.MethodGet, "/api/v1/admin/overview", token, ""); result.Code != http.StatusOK {
+		t.Fatalf("client-issued Bearer token HTTP %d", result.Code)
+	}
+	// Basic Auth cannot be used instead of a JWT at a private endpoint.
+	protected := httptest.NewRequest(http.MethodGet, "/api/v1/admin/overview", nil)
+	protected.SetBasicAuth(testAPIUsername, testAPIPassword)
+	result = httptest.NewRecorder()
+	router.ServeHTTP(result, protected)
+	if result.Code != http.StatusUnauthorized || result.Header().Get("WWW-Authenticate") != "Bearer" {
+		t.Fatal("client credentials alone accessed a protected route")
+	}
+
+	// Client gate failures and browser login attempts share the existing limit.
+	if result := authRequest(router, http.MethodPost, "/api/v1/auth/tab/login", "", string(body)); result.Code != http.StatusTooManyRequests {
+		t.Fatalf("shared login rate limit HTTP %d", result.Code)
+	}
+}
+
+func TestUnconfiguredBasicAuthDoesNotDisableBrowserLogin(t *testing.T) {
+	configureAuth(t)
+	body, _ := json.Marshal(models.LoginRequest{Email: testEmail, Password: testPassword})
+	for _, config := range [][2]string{
+		{"", ""},
+		{testAPIUsername, ""},
+		{"", testAPIPassword},
+		{"invalid:username", testAPIPassword},
+		{testAPIUsername, "short"},
+		{testAPIUsername, strings.Repeat("g", 64)},
+	} {
+		t.Setenv("API_BASIC_USERNAME", config[0])
+		t.Setenv("API_BASIC_PASSWORD", config[1])
+		router := NewRouter(fakeSender)
+
+		if result := basicLoginRequest(router, testAPIUsername, testAPIPassword, string(body)); result.Code != http.StatusServiceUnavailable ||
+			result.Header().Get("Cache-Control") != "no-store" ||
+			bytes.Contains(result.Body.Bytes(), []byte("access_token")) {
+			t.Fatalf("incomplete or invalid client configuration HTTP %d", result.Code)
+		}
+		if result := authRequest(router, http.MethodGet, "/api/v1/health", "", ""); result.Code != http.StatusOK {
+			t.Fatalf("public health HTTP %d", result.Code)
+		}
+		if result := authRequest(router, http.MethodGet, "/api/v1/profile", "", ""); result.Code != http.StatusOK {
+			t.Fatalf("public profile HTTP %d", result.Code)
+		}
+		result := authRequest(router, http.MethodPost, "/api/v1/auth/tab/login", "", string(body))
+		var session models.TokenResponse
+		if result.Code != http.StatusOK || json.Unmarshal(result.Body.Bytes(), &session) != nil ||
+			session.AccessToken == "" || session.RefreshToken == "" {
+			t.Fatalf("browser login with client login disabled HTTP %d", result.Code)
+		}
+		result = authRequest(router, http.MethodGet, "/api/v1/admin/overview", session.AccessToken, "")
+		if result.Code != http.StatusOK {
+			t.Fatalf("browser-issued token HTTP %d", result.Code)
+		}
 	}
 }
