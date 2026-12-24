@@ -126,3 +126,14 @@ in Pages snapshots. The login page is public; access is enforced by Go.
 ### Chat-triggered job discovery
 
 In the private AI Agent, select **Allow a fresh Go job search for this message** and ask ID7M to find Go roles. The chat tool uses the current discovery filters (including dates and experience), optionally overriding one literal location or workplace from the request. It queues the same background worker as Opportunities, returns a server-generated receipt, and never submits applications or changes a schedule. Authorization resets after each message. Ask for the latest discovered jobs once the run finishes; the read tool reports latest run status and up to ten stored results. Opportunities shows the fuller result set. No matching jobs is a valid outcome; no new boards or paid services are added.
+
+
+### Authorized email auto-apply (optional, off by default)
+
+This worker is for candidate-side email applications only. Public ATS job boards are read-only for discovery; employer-issued write keys are needed for their application APIs. It will not automate hosted application forms, bypass challenges, guess screening answers, or send unsolicited recruiter messages.
+
+One-time setup on the existing backend: set `CAREER_APPLY_GMAIL` to your Gmail address and `CAREER_APPLY_GMAIL_APP_PASSWORD` to a revocable 16-character Gmail app password in the server's private environment (never GitHub, the site, logs or chat). Google requires two-step verification and some accounts do not offer app passwords. The connection is direct TLS to Gmail SMTP port 465; confirm EC2 outbound connectivity during the combined release. No new paid service. Enable PDF parsing with the existing `CAREER_PDF_ENABLED` option.
+
+After deployment, open Applications: save your profile with that exact Gmail address, upload the original PDF, enable recurring discovery/background preparation, and enter employer-confirmed board=mailbox lines (for example `ashby:example=careers@example.com`, a fictional example only). Confirm opt-in and choose 1–3 attempts per rolling 24 hours. The worker checks live official posting text for an explicit "To apply, email/send your CV to..." invitation matching the allowlist; ambiguous, stale, portal-only or additional screening requirements stay manual. It sends a short factual message with the unchanged PDF, not an unreviewed AI cover letter. It never retries reserved, skipped or uncertain attempts automatically. Gmail SMTP acceptance marks an email submission, not confirmed employer receipt. Check Sent mail before resending manually. Stop or delete the saved PDF from the dashboard; an already-started delivery cannot be recalled. Replacing the PDF disables sending until you opt in again.
+
+Official docs: https://github.com/Lever/postings-api ; https://developers.ashbyhq.com/reference/applicationformsubmit ; https://support.google.com/accounts/answer/185833 .
