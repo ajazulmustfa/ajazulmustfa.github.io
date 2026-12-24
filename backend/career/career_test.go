@@ -435,11 +435,59 @@ func TestCareerPostgres(t *testing.T) {
 	if next, err := s.reserveEmailApplication(ctx); err != nil || next.id != 0 {
 		t.Fatal("duplicate send or cap not enforced", err)
 	}
+	t.Setenv("CAREER_GREENHOUSE_APPLICATION_KEYS", `{"example":"fixture-secret-key-123"}`)
+	if next, err := s.reservePortalApplication(ctx); err != nil || next.id != 0 {
+		t.Fatal("portal apply must default off", err)
+	}
+	if err := s.SavePortalApplySettings(ctx, PortalApplySettings{Enabled: true, DailyLimit: 2, Boards: "example"}); !errors.Is(err, ErrInvalid) {
+		t.Fatal("portal consent missing", err)
+	}
+	if _, err := pool.Exec(ctx, "INSERT INTO career_sources(company,provider,slug,verified_at) VALUES('Example','greenhouse','example',now())"); err != nil {
+		t.Fatal(err)
+	}
+	var portalJobID, portalAppID int64
+	if err := pool.QueryRow(ctx, `INSERT INTO career_opportunities(job_key,data,run_id)
+		SELECT 'fixture:portal',o.data || '{"title":"Go Portal Engineer","provider":"greenhouse","applyUrl":"https://job-boards.greenhouse.io/example/jobs/123","dateKind":"first published","description":"Golang, 2-3 years of experience"}'::jsonb,o.run_id
+		FROM career_opportunities o JOIN career_applications a ON a.opportunity_id=o.id WHERE a.id=$1 RETURNING career_opportunities.id`, candidate.id).Scan(&portalJobID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.QueueApplication(ctx, portalJobID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, "SELECT id FROM career_applications WHERE opportunity_id=$1", portalJobID).Scan(&portalAppID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "INSERT INTO career_preparation_tasks(application_id,status,attempts) VALUES($1,'ready',1)", portalAppID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "INSERT INTO career_application_drafts(application_id,content,revision) VALUES($1,'Fixture draft',1)", portalAppID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SavePortalApplySettings(ctx, PortalApplySettings{Enabled: true, DailyLimit: 2, Boards: "example", Consent: true}); err != nil {
+		t.Fatal("portal settings:", err)
+	}
+	portalCandidate, err := s.reservePortalApplication(ctx)
+	if err != nil || portalCandidate.id != portalAppID {
+		t.Fatal("portal reservation:", err)
+	}
+	if err = s.deliverReservedPortal(ctx, portalCandidate, portalCandidate.job, basicGreenhouseForm(), acceptFixturePortal); err != nil {
+		t.Fatal("mock portal submission:", err)
+	}
+	portalStatus, err := s.PortalApplyStatus(ctx)
+	if err != nil || portalStatus.Sent != 1 || portalStatus.Attempts != 2 {
+		t.Fatal("portal accepted / combined cap missing", portalStatus, err)
+	}
+	if next, err := s.reservePortalApplication(ctx); err != nil || next.id != 0 {
+		t.Fatal("portal combined cap not enforced", err)
+	}
 	if err := s.SaveEmailResume(ctx, nil); err != nil {
 		t.Fatal(err)
 	}
 	if state, err := s.EmailApplyStatus(ctx); err != nil || state.Enabled || state.ResumeReady {
 		t.Fatal("CV deletion did not revoke sending", err)
+	}
+	if state, err := s.PortalApplyStatus(ctx); err != nil || state.Enabled || state.ResumeReady {
+		t.Fatal("CV deletion did not revoke portal consent", err)
 	}
 	if err := s.SavePreparationSettings(ctx, PreparationSettings{Enabled: true, DailyLimit: 2, ResumeConsent: true}); err != nil {
 		t.Fatal("increase preparation cap", err)
@@ -603,4 +651,11 @@ func TestPreparationEligibility(t *testing.T) {
 	if state, _ := preparationFailure(ErrProviderQuota, 2); state != "failed" {
 		t.Fatal("retry cap ignored")
 	}
+}
+
+func acceptFixturePortal(_ context.Context, endpoint, key string, payload map[string]string) error {
+	if endpoint != "https://boards-api.greenhouse.io/v1/boards/example/jobs/123" || key != "fixture-secret-key-123" || payload["email"] != "test@gmail.com" || payload["resume_content"] == "" {
+		return ErrInvalid
+	}
+	return nil
 }
