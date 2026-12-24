@@ -140,3 +140,7 @@ export function avatarStatus(token) {return request("/admin/avatar/status","GET"
 export function renderAvatar(token,text,language,signal) {
   return request("/admin/avatar/render","POST",token,{text,language},false,{video:true,timeout:180000,signal});
 }
+
+export function emailResumePDF(token,file) {
+  return request("/admin/career/email-apply/resume","POST",token,file,true);
+}
