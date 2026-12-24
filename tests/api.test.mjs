@@ -658,3 +658,21 @@ test("application draft uses authenticated private API and requires explicit con
   };
   assert.deepEqual(await api.careerPost("test","applications/prepare",{id:7,resumeConsent:true}), {draft:"Reviewable draft"});
 });
+
+test("shared application workspace uses authenticated private API routes", async function testSharedWorkspace() {
+  globalThis.window = { PORTFOLIO_API_BASE: "https://api.example.com/api/v1" };
+  const api = await import("../frontend/js/agent-api.js?cloud-workspace");
+  globalThis.fetch = async function workspaceRequest(url, options) {
+    assert.equal(options.headers.Authorization,"Bearer test");
+    assert.equal(options.cache,"no-store");
+    if (url.endsWith("/profile")) {
+      assert.equal(options.method,"GET");
+      return new Response(JSON.stringify({profile:{firstName:"Test"},revision:2}),{status:200});
+    }
+    assert.equal(url,"https://api.example.com/api/v1/admin/career/applications/7/draft");
+    assert.deepEqual(JSON.parse(options.body),{content:"Draft",revision:1});
+    return new Response(JSON.stringify({content:"Draft",revision:2}),{status:200});
+  };
+  assert.equal((await api.careerGet("test","profile")).profile.firstName,"Test");
+  assert.equal((await api.careerPost("test","applications/7/draft",{content:"Draft",revision:1})).revision,2);
+});

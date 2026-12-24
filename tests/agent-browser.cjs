@@ -19,10 +19,20 @@ const advancedJob = { ...sample, id: 11, provider:"ashby", date:sample.published
 const careerState = {sources:[],runs:[],jobs:[],applications:[],aiAvailable:true,chatDiscoveryAvailable:true,pdfAvailable:false,workerEnabled:true,
   settings:{enabled:false,intervalHours:24,filters:{location:"",workplace:"",minYears:2,maxYears:3,hours:72,includeUnknownDate:false}}};
 
+let savedProfile = {profile:{},revision:0};
+let savedDraft = {content:"",revision:0};
 function mockCareer(route,path) {
   const method = route.request().method();
   const body = method === "POST" ? route.request().postDataJSON() : null;
   if(path.endsWith("/state")) return careerState;
+  if(path.endsWith("/profile")) {
+    if(method==="POST") { assert.equal(body.revision,savedProfile.revision); savedProfile={profile:body.profile,revision:body.revision+1}; }
+    return savedProfile;
+  }
+  if(path.endsWith("/applications/1/draft")) {
+    if(method==="POST") { assert.equal(body.revision,savedDraft.revision); savedDraft={content:body.content,revision:body.revision+1}; }
+    return savedDraft;
+  }
   if(path.endsWith("/sources")) {
     assert.equal(body.confirmed,true);
     careerState.sources.push({...body,id:careerState.sources.length+1,verifiedAt:sample.publishedAt});
@@ -335,12 +345,25 @@ async function testCareerV1(page) {
   await page.locator("#save-resume").click();
   await page.locator("#resume-status").filter({hasText:"Resume text saved"}).waitFor();
   await page.locator("#nav-applications").click();
+  await page.locator("#profile-first").fill("Test");
+  await page.locator("#save-applicant-profile").click();
+  await page.locator("#applicant-profile-status").filter({hasText:"Profile saved across devices"}).waitFor();
+  await page.locator("#profile-first").fill("Unsaved edit");
+  await page.locator("#load-applicant-profile").click();
+  await page.locator("#applicant-profile-status").filter({hasText:"Private profile loaded"}).waitFor();
+  assert.equal(await page.locator("#profile-first").inputValue(),"Test");
   page.once("dialog", function approveDraft(dialog) { return dialog.accept(); });
   await page.getByRole("button",{name:"Prepare application with AI"}).click();
   await page.locator("#application-draft-panel").waitFor();
   assert.match(await page.locator("#application-draft").inputValue(), /Cover letter draft/);
   assert.equal(await page.locator("#draft-official-link").getAttribute("href"),sample.applyUrl);
   assert.equal(careerState.applications[0].status,"approved");
+  await page.locator("#save-application-draft").click();
+  await page.locator("#application-draft-status").filter({hasText:"Draft saved"}).waitFor();
+  await page.locator("#close-application-draft").click();
+  await page.getByRole("button",{name:"Open saved application draft"}).click();
+  await page.locator("#application-draft-status").filter({hasText:"Saved draft loaded"}).waitFor();
+  assert.match(await page.locator("#application-draft").inputValue(), /Cover letter draft/);
   await page.locator("#application-id-1").selectOption("applied");
   page.once("dialog", function confirmSubmission(dialog) { return dialog.accept(); });
   await page.getByRole("button",{name:"Save status"}).click();
@@ -374,6 +397,7 @@ async function testCareerV1(page) {
   assert.equal(await page.locator("#chat-history article").count(),0);
   assert.equal(await page.locator("#resume-text").inputValue(),"");
   assert.equal(await page.locator("#application-draft").inputValue(),"");
+  assert.equal(await page.locator("#profile-first").inputValue(),"");
 }
 
 async function run() {

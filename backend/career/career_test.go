@@ -234,6 +234,40 @@ func TestCareerPostgres(t *testing.T) {
 	if err != nil || len(apps) != 1 || apps[0].Status != "review" {
 		t.Fatal("application queue failed", err)
 	}
+	profile, err := s.ApplicantProfile(ctx)
+	if err != nil || profile.Revision != 0 {
+		t.Fatal("initial profile unavailable", err)
+	}
+	profile.Profile = ApplicantProfile{FirstName: "Test", Email: "test@example.invalid", Years: "2.6"}
+	savedProfile, err := s.SaveApplicantProfile(ctx, profile)
+	if err != nil || savedProfile.Revision != 1 {
+		t.Fatal("profile save failed", err)
+	}
+	otherDevice := New(pool)
+	if loaded, err := otherDevice.ApplicantProfile(ctx); err != nil || loaded != savedProfile {
+		t.Fatal("profile not available on another service", err)
+	}
+	if _, err := s.SaveApplicantProfile(ctx, profile); !errors.Is(err, ErrConflict) {
+		t.Fatal("stale profile overwrite accepted", err)
+	}
+	if _, err := s.SaveApplicantProfile(ctx, ProfileRecord{Revision: savedProfile.Revision}); err != nil {
+		t.Fatal("profile deletion failed", err)
+	}
+	draft, err := s.ApplicationDraft(ctx, apps[0].ID)
+	if err != nil || draft.Revision != 0 {
+		t.Fatal("initial draft unavailable", err)
+	}
+	draft.Content = "Reviewed test draft"
+	savedDraft, err := s.SaveApplicationDraft(ctx, apps[0].ID, draft)
+	if err != nil || savedDraft.Revision != 1 {
+		t.Fatal("draft save failed", err)
+	}
+	if loaded, err := otherDevice.ApplicationDraft(ctx, apps[0].ID); err != nil || loaded != savedDraft {
+		t.Fatal("draft not available on another service", err)
+	}
+	if _, err := s.SaveApplicationDraft(ctx, apps[0].ID, draft); !errors.Is(err, ErrConflict) {
+		t.Fatal("stale draft overwrite accepted", err)
+	}
 	if err = s.UpdateApplication(ctx, apps[0].ID, "applied", ""); !errors.Is(err, ErrInvalid) {
 		t.Fatal("skipped approval")
 	}
@@ -242,6 +276,15 @@ func TestCareerPostgres(t *testing.T) {
 	}
 	if err = s.UpdateApplication(ctx, apps[0].ID, "applied", "user confirmed manual submission"); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := s.SaveApplicationDraft(ctx, apps[0].ID, savedDraft); !errors.Is(err, ErrConflict) {
+		t.Fatal("applied draft edited", err)
+	}
+	if _, err := s.SaveApplicationDraft(ctx, apps[0].ID, DraftRecord{Revision: savedDraft.Revision}); err != nil {
+		t.Fatal("draft deletion failed", err)
+	}
+	if loaded, err := otherDevice.ApplicationDraft(ctx, apps[0].ID); err != nil || loaded.Content != "" || loaded.Revision != 2 {
+		t.Fatal("deleted draft persisted", err)
 	}
 	if err = s.SaveResume(ctx, "Golang experience"); err != nil {
 		t.Fatal(err)
@@ -398,5 +441,19 @@ func TestApplicationDraftPrivacyBoundary(t *testing.T) {
 	data := messages[1].(modelMessage)
 	if system.Role != "system" || data.Role != "user" || !strings.Contains(data.Content, "Go API developer") || !strings.Contains(data.Content, job.Description) {
 		t.Fatal("draft omitted data or elevated untrusted data")
+	}
+}
+
+func TestApplicantProfileValidation(t *testing.T) {
+	if !validProfile(ApplicantProfile{FirstName: "Test", Email: "test@example.invalid", Years: "2.6", Website: "https://example.invalid"}) {
+		t.Fatal("valid profile rejected")
+	}
+	for _, value := range []ApplicantProfile{
+		{Email: "not an email"}, {Years: "NaN"}, {Years: "-1"}, {Website: "http://example.invalid"},
+		{Website: "https://user:password@example.invalid"}, {Phone: "line\nbreak"},
+	} {
+		if validProfile(value) {
+			t.Fatal("invalid profile accepted")
+		}
 	}
 }

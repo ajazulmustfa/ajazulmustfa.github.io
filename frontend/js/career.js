@@ -12,6 +12,9 @@ let writeBusy = false;
 let navigateToChat;
 let navigateToSources;
 let activeSources = [];
+let profileRevision = null;
+let selectedDraft = null;
+const applicantFields = {firstName:"profile-first",lastName:"profile-last",email:"profile-email",phone:"profile-phone",linkedin:"profile-linkedin",github:"profile-github",website:"profile-website",years:"profile-years"};
 const attemptedTargets = new Set();
 let canChat = false;
 let refreshPending = false;
@@ -34,6 +37,7 @@ function button(value, handler) {
 export function clearCareer() {
   resetVoice();
   clearApplicationDraft();
+  clearProfileFields();
   generation++;
   token = "";
   clearInterval(polling);
@@ -72,6 +76,7 @@ export function openCareer(accessToken, showChat, showSources) {
   refresh();
   loadMessages();
   loadResume();
+  loadApplicantProfile();
   polling = setInterval(refresh, 15000);
 }
 
@@ -252,6 +257,7 @@ function renderApplications(applications) {
     notesLabel.htmlFor = notes.id = "application-notes-"+item.id;
     notes.value = item.notes; notes.maxLength = 2000; notes.rows = 3;
     fields.append(label,select,notesLabel,notes,button("Save status",updateApplication.bind(null,item.id,select,notes)));
+    fields.append(button("Open saved application draft",openSavedDraft.bind(null,item)));
     if (["review","approved"].includes(item.status) && officialLink(item.job.applyUrl)) {
       fields.append(button("Prepare application with AI",prepareApplication.bind(null,item)));
     }
@@ -340,12 +346,59 @@ function updateApplication(id,select,notes) {
 }
 
 function clearApplicationDraft() {
+  selectedDraft = null;
+  el("application-draft").disabled = false;
   el("application-draft").value = "";
   el("draft-official-link").removeAttribute("href");
   text("application-draft-title","Application draft");
   text("application-draft-status","");
   el("application-draft-panel").hidden = true;
 }
+
+function displayDraft(item, record, content) {
+  selectedDraft = {id:item.id,revision:record.revision};
+  text("application-draft-title",item.job.company+" · "+item.job.title);
+  el("application-draft").value = content;
+  if (officialLink(item.job.applyUrl)) el("draft-official-link").href = item.job.applyUrl;
+  el("save-application-draft").disabled = !["review","approved"].includes(item.status);
+  el("application-draft-panel").hidden = false;
+  el("application-draft-panel").scrollIntoView({block:"nearest"});
+}
+async function openSavedDraft(item) {
+  if (!token || writeBusy) return;
+  if (selectedDraft && !window.confirm("Close current draft editor? Unsaved edits will be lost.")) return;
+  const current = generation;
+  clearApplicationDraft();
+  writeBusy = true;
+  try {
+    const record = await api.careerGet(token,"applications/"+item.id+"/draft");
+    if (current !== generation) return;
+    displayDraft(item,record,record.content);
+    text("application-draft-status",record.content ? "Saved draft loaded." : "No saved draft. Prepare one with AI or write your own.");
+  } catch (error) { if (current === generation) text("application-status",error.message); }
+  finally { if (current === generation) writeBusy = false; }
+}
+
+async function storeDraft(remove) {
+  if (!token || writeBusy || !selectedDraft) return;
+  if (remove && !window.confirm("Delete this draft from the shared workspace?")) return;
+  const current = generation;
+  const selected = selectedDraft;
+  const value = remove ? "" : el("application-draft").value;
+  writeBusy = true;
+  el("application-draft").disabled = true;
+  try {
+    const result = await api.careerPost(token,"applications/"+selected.id+"/draft",{content:value,revision:selected.revision});
+    if (current !== generation || selectedDraft !== selected) return;
+    selected.revision = result.revision;
+    if (remove) el("application-draft").value = "";
+    text("application-draft-status",remove ? "Saved draft deleted." : "Draft saved. Available on your other devices.");
+  } catch (error) {
+    if (current === generation && selectedDraft === selected) text("application-draft-status",error.message+" Reopen the saved draft to check for updates from another device.");
+  } finally { if (current === generation) {writeBusy = false; el("application-draft").disabled = false;} }
+}
+function saveSharedDraft() { return storeDraft(false); }
+function deleteSharedDraft() { return storeDraft(true); }
 
 async function prepareApplication(item) {
   if (!token || writeBusy || !officialLink(item.job.applyUrl)) return;
@@ -356,15 +409,15 @@ async function prepareApplication(item) {
   writeBusy = true;
   text("application-status","Preparing application draft…");
   try {
+    const record = await api.careerGet(token,"applications/"+item.id+"/draft");
+    if (current !== generation) return;
+    if (record.content && !window.confirm("A saved draft already exists. Generate a new draft locally? Your saved version will remain until you save changes.")) return;
     const result = await api.careerPost(token,"applications/prepare",{id:item.id,resumeConsent:true});
     if (current !== generation) return;
     if (typeof result.draft !== "string" || !result.draft.trim()) throw new Error("No draft returned. Save your resume and try again.");
-    text("application-draft-title",item.job.company+" · "+item.job.title);
-    el("application-draft").value = result.draft;
-    el("draft-official-link").href = item.job.applyUrl;
-    el("application-draft-panel").hidden = false;
+    displayDraft(item,record,result.draft);
     text("application-status","Draft ready for review. Check the official posting is still open before submitting.");
-    el("application-draft-panel").scrollIntoView({block:"nearest"});
+    text("application-draft-status","Review the draft and save it to access it on another device.");
   } catch (error) {
     if (current === generation) text("application-status",error.message+" Check that you have saved resume text.");
   } finally {
@@ -495,3 +548,64 @@ function downloadApplicationDraft() {
 el("download-application-draft").addEventListener("click",downloadApplicationDraft);
 el("copy-application-draft").addEventListener("click",copyApplicationDraft);
 el("close-application-draft").addEventListener("click",clearApplicationDraft);
+
+function clearProfileFields() {
+  profileRevision = null;
+  for (const id of Object.values(applicantFields)) el(id).value = "";
+  el("applicant-profile-fields").disabled = true;
+  text("applicant-profile-status","");
+}
+function profileValues() {
+  const data = {};
+  for (const [key,id] of Object.entries(applicantFields)) data[key] = el(id).value.trim();
+  return data;
+}
+function displayProfile(record) {
+  profileRevision = record.revision;
+  for (const [key,id] of Object.entries(applicantFields)) el(id).value = record.profile[key] || "";
+  el("applicant-profile-fields").disabled = false;
+}
+async function loadApplicantProfile() {
+  if (!token || writeBusy) return;
+  const current = generation;
+  el("applicant-profile-fields").disabled = true;
+  try {
+    const record = await api.careerGet(token,"profile");
+    if (current !== generation) return;
+    displayProfile(record);
+    text("applicant-profile-status","Private profile loaded.");
+  } catch (error) { if (current === generation) text("applicant-profile-status",error.message); }
+}
+async function storeProfile(remove) {
+  if (!token || writeBusy || profileRevision === null) return;
+  if (remove && !window.confirm("Delete the saved applicant profile from the server?")) return;
+  const current = generation;
+  const profile = remove ? {} : profileValues();
+  writeBusy = true;
+  el("applicant-profile-fields").disabled = true;
+  try {
+    const record = await api.careerPost(token,"profile",{profile,revision:profileRevision});
+    if (current !== generation) return;
+    displayProfile(record);
+    text("applicant-profile-status",remove ? "Saved profile deleted." : "Profile saved across devices.");
+  } catch (error) { if (current === generation) text("applicant-profile-status",error.message+" Reload the saved profile before retrying."); }
+  finally { if (current === generation) {writeBusy = false; el("applicant-profile-fields").disabled = false;} }
+}
+function saveApplicantProfile() { return storeProfile(false); }
+function deleteApplicantProfile() { return storeProfile(true); }
+async function copyApplicantProfile() {
+  if (!token || profileRevision === null) return;
+  const current = generation;
+  const fields = Object.entries(profileValues()).filter(function present(pair){return pair[1];});
+  try {
+    await navigator.clipboard.writeText(fields.map(function line(pair){return pair[0]+": "+pair[1];}).join("\n"));
+    if (current === generation) text("applicant-profile-status","Details copied. Paste only the requested field on the employer form.");
+  } catch { if (current === generation) text("applicant-profile-status","Clipboard unavailable. Copy individual fields manually."); }
+}
+
+el("save-application-draft").addEventListener("click",saveSharedDraft);
+el("delete-application-draft").addEventListener("click",deleteSharedDraft);
+el("load-applicant-profile").addEventListener("click",loadApplicantProfile);
+el("save-applicant-profile").addEventListener("click",saveApplicantProfile);
+el("clear-applicant-profile").addEventListener("click",deleteApplicantProfile);
+el("copy-applicant-profile").addEventListener("click",copyApplicantProfile);
