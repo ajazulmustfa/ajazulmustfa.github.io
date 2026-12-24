@@ -15,19 +15,19 @@ import (
 func ExportPages(dir string) error {
 	router := NewRouter(services.SendContact)
 	endpoints := map[string]string{
-		"profile.json": "/api/v1/profile",
-		"experience.json": "/api/v1/experience",
-		"skills.json": "/api/v1/skills",
-		"social-links.json": "/api/v1/social-links",
-		"expertise.json": "/api/v1/expertise",
-		"contact-types.json": "/api/v1/contact-types",
-		"projects.json": "/api/v1/projects",
+		"profile.json": "/profile",
+		"experience.json": "/experience",
+		"skills.json": "/skills",
+		"social-links.json": "/social-links",
+		"expertise.json": "/expertise",
+		"contact-types.json": "/contact-types",
+		"projects.json": "/projects",
 	}
 	for _, category := range repository.ProjectCategories() {
-		endpoints["projects/category/"+category.ID+".json"] = "/api/v1/projects?type="+category.ID
+		endpoints["projects/category/"+category.ID+".json"] = "/projects?type="+category.ID
 	}
 	for _, project := range repository.Projects() {
-		endpoints["projects/"+project.ID+".json"] = "/api/v1/projects/"+project.ID
+		endpoints["projects/"+project.ID+".json"] = "/projects/"+project.ID
 	}
 
 	for filename, endpoint := range endpoints {
