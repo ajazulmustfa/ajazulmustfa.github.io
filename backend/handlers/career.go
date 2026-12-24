@@ -25,6 +25,7 @@ func RegisterCareer(admin *gin.RouterGroup, service *career.Service) {
 	routes.POST("/discovery", middleware.RateLimit(6), h.Discover)
 	routes.POST("/settings", h.Settings)
 	routes.POST("/preparation", middleware.RateLimit(6), h.PreparationSettings)
+	routes.POST("/portal-apply", middleware.RateLimit(6), h.PortalApplySettings)
 	routes.POST("/email-apply", middleware.RateLimit(6), h.EmailApplySettings)
 	routes.POST("/email-apply/resume", middleware.RateLimit(4), h.EmailResume)
 	routes.POST("/email-apply/resume/delete", middleware.RateLimit(4), h.DeleteEmailResume)
@@ -134,7 +135,12 @@ func (h *CareerHandler) State(c *gin.Context) {
 	for i := range apps {
 		apps[i].Job.Description = ""
 	}
-	careerResponse(c, gin.H{"sources": sources, "runs": runs, "jobs": jobs, "settings": settings, "applications": apps, "preparation": preparation, "emailApply": emailApply, "aiAvailable": h.service.AIAvailable(), "aiStatus": h.service.AIStatus(), "pdfAvailable": h.service.PDFAvailable(), "workerEnabled": h.service.WorkerEnabled(), "chatDiscoveryAvailable": h.service.WorkerEnabled() && h.service.AIAvailable()}, nil)
+	portalApply, err := h.service.PortalApplyStatus(ctx)
+	if err != nil {
+		careerResponse(c, nil, err)
+		return
+	}
+	careerResponse(c, gin.H{"sources": sources, "runs": runs, "jobs": jobs, "settings": settings, "applications": apps, "preparation": preparation, "emailApply": emailApply, "portalApply": portalApply, "aiAvailable": h.service.AIAvailable(), "aiStatus": h.service.AIStatus(), "pdfAvailable": h.service.PDFAvailable(), "workerEnabled": h.service.WorkerEnabled(), "chatDiscoveryAvailable": h.service.WorkerEnabled() && h.service.AIAvailable()}, nil)
 }
 func (h *CareerHandler) AddSource(c *gin.Context) {
 	var input struct {
@@ -344,6 +350,16 @@ func (h *CareerHandler) PreparationSettings(c *gin.Context) {
 	ctx, cancel := careerContext(c)
 	defer cancel()
 	done(c, h.service.SavePreparationSettings(ctx, input))
+}
+
+func (h *CareerHandler) PortalApplySettings(c *gin.Context) {
+	var input career.PortalApplySettings
+	if !decodeCareer(c, &input, 8000) {
+		return
+	}
+	ctx, cancel := careerContext(c)
+	defer cancel()
+	done(c, h.service.SavePortalApplySettings(ctx, input))
 }
 
 func (h *CareerHandler) EmailApplySettings(c *gin.Context) {
