@@ -697,3 +697,59 @@ test("email auto-apply uploads the original PDF only to the authenticated backen
   await api.emailResumePDF("test",pdf);
   await api.careerPost("test","email-apply",{enabled:true,dailyLimit:1,recipients:"ashby:example=careers@example.com",consent:true});
 });
+
+test("short HTTPS base uses unversioned portfolio and agent endpoints", async function testShortAPI() {
+  globalThis.window = {
+    PORTFOLIO_API_BASE: "https://api.example.com/",
+    location: { protocol: "https:", hostname: "ajazul.is-a.dev" },
+  };
+  const calls = [];
+  globalThis.fetch = async function recordShortAPI(url, options) {
+    calls.push({ url, options });
+    return new Response("{}", { status: 200 });
+  };
+  const portfolio = await import("../frontend/js/api.js?short");
+  const agent = await import("../frontend/js/agent-api.js?short");
+  assert.equal(portfolio.hasLiveAPI, true);
+  assert.equal(agent.agentAPIAvailable, true);
+  await portfolio.get("profile");
+  await portfolio.getProjects("backend");
+  await portfolio.sendContact({name:"test"});
+  await agent.tabLogin("admin@example.test", "test-only");
+  await agent.careerGet("token", "state");
+  assert.deepEqual(calls.map(getCallURL), [
+    "https://api.example.com/profile",
+    "https://api.example.com/projects?type=backend",
+    "https://api.example.com/contact",
+    "https://api.example.com/auth/tab/login",
+    "https://api.example.com/admin/career/state",
+  ]);
+  assert.equal(calls[4].options.headers.Authorization, "Bearer token");
+});
+
+test("explicit local root is live, empty base still disables private API", async function testShortLocalAPI() {
+  globalThis.window = {
+    PORTFOLIO_API_BASE: "/",
+    location: { protocol: "http:", hostname: "localhost" },
+  };
+  const urls = [];
+  globalThis.fetch = async function localAPI(url) {
+    urls.push(url);
+    return new Response("{}", { status: 200 });
+  };
+  const portfolio = await import("../frontend/js/api.js?short-local");
+  const agent = await import("../frontend/js/agent-api.js?short-local");
+  assert.equal(portfolio.hasLiveAPI, true);
+  assert.equal(agent.agentAPIAvailable, true);
+  await portfolio.get("profile");
+  await agent.identity("token");
+  assert.deepEqual(urls, ["/profile", "/auth/me"]);
+  for (const [index, base] of ["", "/", "http://api.example.test", "https://api.example.test/private", "https://user:secret@api.example.test"].entries()) {
+    window.PORTFOLIO_API_BASE = base;
+    window.location.hostname = "example.test";
+    const rejected = await import("../frontend/js/agent-api.js?short-insecure=" + index);
+    assert.equal(rejected.agentAPIAvailable, false);
+    await assert.rejects(rejected.identity("token"), /secure live API/);
+  }
+  assert.equal(urls.length, 2);
+});
