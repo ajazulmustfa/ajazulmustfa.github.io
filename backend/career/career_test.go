@@ -348,6 +348,162 @@ func TestCareerPostgres(t *testing.T) {
 	if err != nil || id == 0 {
 		t.Fatal("scheduled run not claimed", err)
 	}
+	if err := s.finishRun(ctx, id, []Job{
+		{Company: "Example", Provider: "ashby", Title: "Go Backend Engineer", Location: "India", Description: "Golang, 2-3 years of experience", Date: &now, DateKind: "published or republished", ApplyURL: strings.Replace(ashbyLink, "12345678-", "22345678-", 1)},
+		{Company: "Example", Provider: "ashby", Title: "Go Platform Engineer", Location: "India", Description: "Golang, 2-3 years of experience", Date: &now, DateKind: "published or republished", ApplyURL: strings.Replace(ashbyLink, "12345678-", "32345678-", 1)},
+	}, 1, 1, []string{}); err != nil {
+		t.Fatal(err)
+	}
+	if claim, err := s.claimPreparation(ctx, time.Now()); err != nil || claim.ID != 0 {
+		t.Fatal("preparation not off by default", err)
+	}
+	if err := s.SavePreparationSettings(ctx, PreparationSettings{Enabled: true, DailyLimit: 1}); !errors.Is(err, ErrInvalid) {
+		t.Fatal("missing consent accepted", err)
+	}
+	if err := s.SavePreparationSettings(ctx, PreparationSettings{Enabled: true, DailyLimit: 1, ResumeConsent: true}); err != nil {
+		t.Fatal(err)
+	}
+	s.aiClient = &http.Client{Transport: fixtureTransport{t, `{"choices":[{"message":{"role":"assistant","content":"Private test application draft"}}]}`, "api.groq.com"}}
+	if err := s.preparationStep(ctx); err != nil {
+		t.Fatal("background draft:", err)
+	}
+	status, err := s.PreparationStatus(ctx)
+	if err != nil || status.Ready != 1 || status.Attempts != 1 {
+		t.Fatal("preparation status:", status, err)
+	}
+	apps, err = s.Applications(ctx)
+	if err != nil || len(apps) != 2 {
+		t.Fatal("expected exactly one extra application", err)
+	}
+	for _, app := range apps {
+		if app.Status == "review" {
+			record, err := otherDevice.ApplicationDraft(ctx, app.ID)
+			if err != nil || record.Revision != 1 || record.Content != "Private test application draft" {
+				t.Fatal("background draft not persisted", err)
+			}
+		}
+	}
+	if claim, err := s.claimPreparation(ctx, time.Now()); err != nil || claim.ID != 0 {
+		t.Fatal("daily cap not enforced", err)
+	}
+	if candidate, err := s.reserveEmailApplication(ctx); err != nil || candidate.id != 0 {
+		t.Fatal("email apply must default off", err)
+	}
+	if err := s.SaveEmailApplySettings(ctx, EmailApplySettings{Enabled: true, DailyLimit: 1, Recipients: "ashby:example=careers@example.com"}); !errors.Is(err, ErrInvalid) {
+		t.Fatal("email sending accepted without consent", err)
+	}
+	t.Setenv("CAREER_APPLY_GMAIL", "test@gmail.com")
+	t.Setenv("CAREER_APPLY_GMAIL_APP_PASSWORD", "fakepassword1234")
+	currentProfile, err := s.ApplicantProfile(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	currentProfile.Profile = ApplicantProfile{FirstName: "Test", LastName: "Applicant", Email: "test@gmail.com"}
+	if _, err = s.SaveApplicantProfile(ctx, currentProfile); err != nil {
+		t.Fatal(err)
+	}
+	// Fixture only: avoid PDF parsing dependency and real SMTP for this transaction test.
+	if _, err := pool.Exec(ctx, "UPDATE career_email_apply_settings SET resume_pdf=$1 WHERE id=1", []byte("%PDF-1.4 fixture")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE career_opportunities SET data=jsonb_set(data,'{description}',to_jsonb($1::text)) WHERE id IN (SELECT opportunity_id FROM career_applications WHERE status='review')", "Golang, 2-3 years of experience. To apply, email your CV to careers@example.com."); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveEmailApplySettings(ctx, EmailApplySettings{Enabled: true, DailyLimit: 1, Recipients: "ashby:example=careers@example.com", Consent: true}); err != nil {
+		t.Fatal("email consent", err)
+	}
+	candidate, err := s.reserveEmailApplication(ctx)
+	if err != nil || candidate.id == 0 {
+		t.Fatal("email attempt not reserved", err)
+	}
+	if err = s.deliverReservedEmail(ctx, emailSenderFromEnv(), candidate, candidate.job, acceptFixtureEmail); err != nil {
+		t.Fatal("mock delivery", err)
+	}
+	emailStatus, err := s.EmailApplyStatus(ctx)
+	if err != nil || emailStatus.Sent != 1 || emailStatus.Attempts != 1 {
+		t.Fatal("delivery evidence missing", emailStatus, err)
+	}
+	allApplications, err := s.Applications(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, app := range allApplications {
+		if app.ID == candidate.id && (app.Status != "applied" || app.EmailStatus != "sent") {
+			t.Fatal("confirmed email not reflected in application status", app)
+		}
+	}
+	if next, err := s.reserveEmailApplication(ctx); err != nil || next.id != 0 {
+		t.Fatal("duplicate send or cap not enforced", err)
+	}
+	t.Setenv("CAREER_GREENHOUSE_APPLICATION_KEYS", `{"example":"fixture-secret-key-123"}`)
+	if next, err := s.reservePortalApplication(ctx); err != nil || next.id != 0 {
+		t.Fatal("portal apply must default off", err)
+	}
+	if err := s.SavePortalApplySettings(ctx, PortalApplySettings{Enabled: true, DailyLimit: 2, Boards: "example"}); !errors.Is(err, ErrInvalid) {
+		t.Fatal("portal consent missing", err)
+	}
+	if _, err := pool.Exec(ctx, "INSERT INTO career_sources(company,provider,slug,verified_at) VALUES('Example','greenhouse','example',now())"); err != nil {
+		t.Fatal(err)
+	}
+	var portalJobID, portalAppID int64
+	if err := pool.QueryRow(ctx, `INSERT INTO career_opportunities(job_key,data,run_id)
+		SELECT 'fixture:portal',o.data || '{"title":"Go Portal Engineer","provider":"greenhouse","applyUrl":"https://job-boards.greenhouse.io/example/jobs/123","dateKind":"first published","description":"Golang, 2-3 years of experience"}'::jsonb,o.run_id
+		FROM career_opportunities o JOIN career_applications a ON a.opportunity_id=o.id WHERE a.id=$1 RETURNING career_opportunities.id`, candidate.id).Scan(&portalJobID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.QueueApplication(ctx, portalJobID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, "SELECT id FROM career_applications WHERE opportunity_id=$1", portalJobID).Scan(&portalAppID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "INSERT INTO career_preparation_tasks(application_id,status,attempts) VALUES($1,'ready',1)", portalAppID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "INSERT INTO career_application_drafts(application_id,content,revision) VALUES($1,'Fixture draft',1)", portalAppID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SavePortalApplySettings(ctx, PortalApplySettings{Enabled: true, DailyLimit: 2, Boards: "example", Consent: true}); err != nil {
+		t.Fatal("portal settings:", err)
+	}
+	portalCandidate, err := s.reservePortalApplication(ctx)
+	if err != nil || portalCandidate.id != portalAppID {
+		t.Fatal("portal reservation:", err)
+	}
+	if err = s.deliverReservedPortal(ctx, portalCandidate, portalCandidate.job, basicGreenhouseForm(), acceptFixturePortal); err != nil {
+		t.Fatal("mock portal submission:", err)
+	}
+	portalStatus, err := s.PortalApplyStatus(ctx)
+	if err != nil || portalStatus.Sent != 1 || portalStatus.Attempts != 2 {
+		t.Fatal("portal accepted / combined cap missing", portalStatus, err)
+	}
+	if next, err := s.reservePortalApplication(ctx); err != nil || next.id != 0 {
+		t.Fatal("portal combined cap not enforced", err)
+	}
+	if err := s.SaveEmailResume(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if state, err := s.EmailApplyStatus(ctx); err != nil || state.Enabled || state.ResumeReady {
+		t.Fatal("CV deletion did not revoke sending", err)
+	}
+	if state, err := s.PortalApplyStatus(ctx); err != nil || state.Enabled || state.ResumeReady {
+		t.Fatal("CV deletion did not revoke portal consent", err)
+	}
+	if err := s.SavePreparationSettings(ctx, PreparationSettings{Enabled: true, DailyLimit: 2, ResumeConsent: true}); err != nil {
+		t.Fatal("increase preparation cap", err)
+	}
+	if _, err := pool.Exec(ctx, "DELETE FROM career_sources"); err != nil {
+		t.Fatal("remove employer source", err)
+	}
+	if claim, err := s.claimPreparation(ctx, time.Now()); err != nil || claim.ID != 0 {
+		t.Fatal("removed employer source still eligible", err)
+	}
+	if err := s.SavePreparationSettings(ctx, PreparationSettings{DailyLimit: 1}); err != nil {
+		t.Fatal("stop failed", err)
+	}
+	if claim, err := s.claimPreparation(ctx, time.Now()); err != nil || claim.ID != 0 {
+		t.Fatal("stop not enforced", err)
+	}
 }
 func dropCareerSchema(pool *pgxpool.Pool, ident string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -456,4 +612,50 @@ func TestApplicantProfileValidation(t *testing.T) {
 			t.Fatal("invalid profile accepted")
 		}
 	}
+}
+
+func TestPreparationEligibility(t *testing.T) {
+	now := time.Now().UTC()
+	posted := now.Add(-time.Hour)
+	f := DefaultFilters()
+	job := Job{Company: "Example", Provider: "ashby", Title: "Go Engineer", Description: "Golang, 2-3 years of experience", ApplyURL: ashbyLink, Date: &posted, DateKind: "published or republished"}
+	if !preparationEligible(job, f, now) {
+		t.Fatal("eligible job rejected")
+	}
+	for _, description := range []string{"Golang, 3+ years of experience", "Golang engineer", "Golang, 5 years of experience"} {
+		bad := job
+		bad.Description = description
+		if preparationEligible(bad, f, now) {
+			t.Fatal("ineligible experience", description)
+		}
+	}
+	bad := job
+	bad.DateKind = "updated (not posting date)"
+	if preparationEligible(bad, f, now) {
+		t.Fatal("update date treated as posted")
+	}
+	bad = job
+	bad.ApplyURL = "https://example.invalid/example/123/apply"
+	if preparationEligible(bad, f, now) {
+		t.Fatal("unverified URL allowed")
+	}
+	old := now.Add(-96 * time.Hour)
+	bad = job
+	bad.Date = &old
+	if preparationEligible(bad, f, now) {
+		t.Fatal("stale role allowed")
+	}
+	if state, _ := preparationFailure(ErrProviderQuota, 1); state != "retry" {
+		t.Fatal("temporary failure must retry")
+	}
+	if state, _ := preparationFailure(ErrProviderQuota, 2); state != "failed" {
+		t.Fatal("retry cap ignored")
+	}
+}
+
+func acceptFixturePortal(_ context.Context, endpoint, key string, payload map[string]string) error {
+	if endpoint != "https://boards-api.greenhouse.io/v1/boards/example/jobs/123" || key != "fixture-secret-key-123" || payload["email"] != "test@gmail.com" || payload["resume_content"] == "" {
+		return ErrInvalid
+	}
+	return nil
 }

@@ -13,6 +13,9 @@ let navigateToChat;
 let navigateToSources;
 let activeSources = [];
 let profileRevision = null;
+let preparation = null;
+let emailApply = null;
+let portalApply = null;
 let selectedDraft = null;
 const applicantFields = {firstName:"profile-first",lastName:"profile-last",email:"profile-email",phone:"profile-phone",linkedin:"profile-linkedin",github:"profile-github",website:"profile-website",years:"profile-years"};
 const attemptedTargets = new Set();
@@ -38,6 +41,27 @@ export function clearCareer() {
   resetVoice();
   clearApplicationDraft();
   clearProfileFields();
+  preparation = null;
+  emailApply = null;
+  portalApply = null;
+  el("portal-boards").value = "";
+  el("portal-limit").value = 1;
+  el("portal-consent").checked = false;
+  el("enable-portal-apply").disabled = el("stop-portal-apply").disabled = true;
+  text("portal-authorized", "");
+  text("portal-apply-summary", "");
+  text("portal-apply-status", "");
+  el("email-recipients").value = el("email-resume-file").value = "";
+  el("email-limit").value = 1;
+  el("email-consent").checked = false;
+  for (const id of ["save-email-resume","delete-email-resume","enable-email-apply","stop-email-apply"]) el(id).disabled = true;
+  text("email-apply-summary","");
+  text("email-apply-status","");
+  el("preparation-limit").value = 3;
+  el("preparation-consent").checked = false;
+  el("save-preparation").disabled = el("stop-preparation").disabled = true;
+  text("preparation-summary","");
+  text("preparation-status","");
   generation++;
   token = "";
   clearInterval(polling);
@@ -145,6 +169,9 @@ function renderState(state) {
   renderRuns(state.runs);
   renderJobs(state.jobs);
   renderApplications(state.applications);
+  renderPreparation(state);
+  renderEmailApply(state);
+  renderPortalApply(state);
 }
 
 function setFilters(settings) {
@@ -243,12 +270,14 @@ function renderApplications(applications) {
   if (!applications.length) list.append(node("p","No applications queued for review.","muted"));
   for (const item of applications) {
     const card = jobCard(item.job);
+    if (item.portalStatus) card.append(node("p", "Greenhouse submission: "+({sent:"API accepted; recruiter receipt unconfirmed",reserved:"reserved; do not submit again",uncertain:"uncertain — verify before manual submission",skipped:"skipped; review manually"}[item.portalStatus] || item.portalStatus),"muted"));
+    if (item.emailStatus) card.append(node("p", "Email delivery: "+({sent:"Gmail accepted; employer receipt unconfirmed",reserved:"reserved; do not send again",uncertain:"uncertain — check Sent mail before manual submission",skipped:"skipped; review manually"}[item.emailStatus] || item.emailStatus),"muted"));
     const fields = node("div","","application-fields");
     const label = node("label","Application status");
     const select = node("select","");
     label.htmlFor = select.id = "application-id-"+item.id;
     for (const value of transitions(item.status)) {
-      const option = node("option",value === "applied" ? "Applied manually" : value);
+      const option = node("option",value === "applied" ? (item.portalStatus === "sent" ? "Applied by portal (API accepted)" : item.emailStatus === "sent" ? "Applied by email (Gmail accepted)" : "Applied manually") : value);
       option.value = value; select.append(option);
     }
     select.value = item.status;
@@ -609,3 +638,131 @@ el("load-applicant-profile").addEventListener("click",loadApplicantProfile);
 el("save-applicant-profile").addEventListener("click",saveApplicantProfile);
 el("clear-applicant-profile").addEventListener("click",deleteApplicantProfile);
 el("copy-applicant-profile").addEventListener("click",copyApplicantProfile);
+
+function renderPreparation(state) {
+  const status = state.preparation;
+  el("save-preparation").disabled = !status || !state.workerEnabled || !state.aiAvailable || !state.settings.enabled;
+  el("stop-preparation").disabled = !status || !status.enabled;
+  if (!status) {
+    text("preparation-summary","Background preparation requires the updated backend.");
+    return;
+  }
+  if (!preparation) el("preparation-limit").value = status.dailyLimit;
+  preparation = status;
+  const mode = !status.enabled ? "Off" : !state.workerEnabled || !state.aiAvailable || !state.settings.enabled ? "Paused: prerequisites missing" : "Enabled (drafts only)";
+  text("preparation-summary",mode+" · "+status.attempts+"/"+status.dailyLimit+" attempts in last 24h · "+status.ready+" drafts prepared · "+status.running+" running · "+status.retry+" retry pending · "+status.failed+" failed · "+status.cancelled+" stopped");
+}
+async function enablePreparation() {
+  const limit = Number(el("preparation-limit").value);
+  if (!token || !preparation || !el("preparation-consent").checked || !Number.isInteger(limit) || limit < 1 || limit > 5) {
+    text("preparation-status","Confirm resume consent and choose 1–5 attempts per day.");
+    return;
+  }
+  if (!window.confirm("Allow background AI preparation with your saved resume? No employer submissions will be made.")) return;
+  if (await write("preparation",{enabled:true,dailyLimit:limit,resumeConsent:true},"preparation-status","Background drafting enabled. No applications submitted.")) el("preparation-consent").checked = false;
+}
+async function stopPreparation() {
+  if (!token || !preparation) return;
+  if (await write("preparation",{enabled:false,dailyLimit:preparation.dailyLimit,resumeConsent:false},"preparation-status","Stopped. An in-flight provider request cannot be recalled; its result is discarded.")) el("preparation-consent").checked = false;
+}
+el("save-preparation").addEventListener("click",enablePreparation);
+el("stop-preparation").addEventListener("click",stopPreparation);
+
+function renderPortalApply(state) {
+  const status = state.portalApply;
+  const boards = status?.authorizedBoards || [];
+  el("enable-portal-apply").disabled = !boards.length || !status?.resumeReady || !state.preparation?.enabled || !state.settings.enabled || !state.workerEnabled;
+  el("stop-portal-apply").disabled = !status?.enabled;
+  text("portal-authorized", boards.length ? "Employer-authorized boards: "+boards.join(", ") : "No employer API keys configured; portal submission unavailable.");
+  if (!status) {
+    text("portal-apply-summary","Portal auto-apply requires the updated backend.");
+    return;
+  }
+  if (!portalApply) {
+    el("portal-boards").value = status.boards;
+    el("portal-limit").value = status.dailyLimit;
+  }
+  portalApply = status;
+  text("portal-apply-summary",(status.enabled ? "Enabled" : "Off")+" · "+status.attempts+"/"+status.dailyLimit+" combined attempts in 24h · "+status.sent+" accepted · "+status.uncertain+" reserved/uncertain · "+status.skipped+" skipped");
+}
+async function enablePortalApply() {
+  const boards = el("portal-boards").value.trim();
+  const dailyLimit = Number(el("portal-limit").value);
+  if (!portalApply || !el("portal-consent").checked || !boards || !Number.isInteger(dailyLimit) || dailyLimit < 1 || dailyLimit > 3) {
+    text("portal-apply-status","Select authorized board slugs, a limit of 1–3 and confirm consent.");
+    return;
+  }
+  if (!window.confirm("Enable real automatic Greenhouse applications to these employer-authorized boards?")) return;
+  if (await write("portal-apply",{enabled:true,dailyLimit,boards,consent:true},"portal-apply-status","Portal auto-apply enabled.")) el("portal-consent").checked = false;
+}
+async function stopPortalApply() {
+  if (await write("portal-apply",{enabled:false},"portal-apply-status","Stopped. An already-started submission cannot be recalled.")) el("portal-consent").checked = false;
+}
+function renderEmailApply(state) {
+  const status = state.emailApply;
+  const enabled = status && status.enabled;
+  el("save-email-resume").disabled = !status || !state.pdfAvailable;
+  el("delete-email-resume").disabled = !status || !status.resumeReady;
+  el("enable-email-apply").disabled = !status || !status.configured || !status.resumeReady || !state.preparation?.enabled || !state.settings.enabled || !state.workerEnabled;
+  el("stop-email-apply").disabled = !enabled;
+  if (!status) {
+    text("email-apply-summary","Email auto-apply requires the updated backend.");
+    return;
+  }
+  if (!emailApply) {
+    el("email-recipients").value = status.recipients;
+    el("email-limit").value = status.dailyLimit;
+  }
+  emailApply = status;
+  const mode = !status.configured ? "Gmail sender not configured" : enabled ? "Enabled (eligible email applications only)" : "Off";
+  text("email-apply-summary", mode+" · "+(status.resumeReady?"Original CV saved":"Original CV missing")+" · "+status.attempts+"/"+status.dailyLimit+" combined attempts in 24h · "+status.sent+" sent · "+status.uncertain+" reserved/uncertain · "+status.skipped+" skipped");
+}
+async function saveEmailResume() {
+  const file = el("email-resume-file").files[0];
+  if (!token || writeBusy || !file || file.size > 2097152) {
+    text("email-apply-status","Choose a PDF up to 2 MB.");
+    return;
+  }
+  const current = generation;
+  writeBusy = true;
+  try {
+    await api.emailResumePDF(token,file);
+    if (current !== generation) return;
+    el("email-resume-file").value = "";
+    el("email-consent").checked = false;
+    el("portal-consent").checked = false;
+    text("email-apply-status","Original CV saved privately. Sending disabled until you enable it again.");
+    await refresh();
+  } catch (error) {
+    if (current === generation) text("email-apply-status",error.message);
+  } finally {
+    if (current === generation) writeBusy = false;
+  }
+}
+async function deleteEmailResume() {
+  if (!window.confirm("Delete the original CV and disable email and portal submissions?")) return;
+  if (await write("email-apply/resume/delete",{},"email-apply-status","Original CV deleted; sending disabled.")) el("email-consent").checked = false;
+}
+async function enableEmailApply() {
+  if (!emailApply || !el("email-consent").checked) {
+    text("email-apply-status","Verify employer application mailboxes and confirm sending consent.");
+    return;
+  }
+  const dailyLimit = Number(el("email-limit").value);
+  const recipients = el("email-recipients").value.trim();
+  if (!recipients || !Number.isInteger(dailyLimit) || dailyLimit < 1 || dailyLimit > 3) {
+    text("email-apply-status","Add verified board=mailbox entries and a limit of 1–3.");
+    return;
+  }
+  if (!window.confirm("Enable real automatic email applications using your original CV? Only explicit employer email invitations will qualify.")) return;
+  if (await write("email-apply",{enabled:true,dailyLimit,recipients,consent:true},"email-apply-status","Email auto-apply enabled. No message is marked sent until Gmail accepts it.")) el("email-consent").checked = false;
+}
+async function stopEmailApply() {
+  if (await write("email-apply",{enabled:false},"email-apply-status","Stopped. An already-started send cannot be recalled.")) el("email-consent").checked = false;
+}
+el("save-email-resume").addEventListener("click",saveEmailResume);
+el("delete-email-resume").addEventListener("click",deleteEmailResume);
+el("enable-email-apply").addEventListener("click",enableEmailApply);
+el("stop-email-apply").addEventListener("click",stopEmailApply);
+el("enable-portal-apply").addEventListener("click",enablePortalApply);
+el("stop-portal-apply").addEventListener("click",stopPortalApply);

@@ -17,6 +17,15 @@ func (s *Service) RunWorker(ctx context.Context) {
 		if err := s.workerStep(ctx); err != nil && ctx.Err() == nil {
 			log.Print("Career discovery worker: operation failed")
 		}
+		if err := s.preparationStep(ctx); err != nil && ctx.Err() == nil {
+			log.Print("Career preparation worker: operation failed")
+		}
+		if err := s.emailApplyStep(ctx); err != nil && ctx.Err() == nil {
+			log.Print("Career email application worker: operation failed")
+		}
+		if err := s.portalApplyStep(ctx); err != nil && ctx.Err() == nil {
+			log.Print("Career portal application worker: operation failed")
+		}
 		timer := time.NewTimer(10 * time.Minute)
 		select {
 		case <-ctx.Done():

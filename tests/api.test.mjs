@@ -676,3 +676,24 @@ test("shared application workspace uses authenticated private API routes", async
   assert.equal((await api.careerGet("test","profile")).profile.firstName,"Test");
   assert.equal((await api.careerPost("test","applications/7/draft",{content:"Draft",revision:1})).revision,2);
 });
+
+
+test("email auto-apply uploads the original PDF only to the authenticated backend", async function testEmailApplyRequest() {
+  globalThis.window = { PORTFOLIO_API_BASE: "https://api.example.com/api/v1" };
+  const api = await import("../frontend/js/agent-api.js?email-apply");
+  const pdf = new Blob(["%PDF-1.4 fixture"], {type:"application/pdf"});
+  globalThis.fetch = async function emailRequest(url, options) {
+    assert.equal(options.headers.Authorization,"Bearer test");
+    assert.equal(options.cache,"no-store");
+    if (url.endsWith("/email-apply/resume")) {
+      assert.equal(options.headers["Content-Type"],"application/pdf");
+      assert.equal(options.body,pdf);
+    } else {
+      assert.equal(url,"https://api.example.com/api/v1/admin/career/email-apply");
+      assert.deepEqual(JSON.parse(options.body),{enabled:true,dailyLimit:1,recipients:"ashby:example=careers@example.com",consent:true});
+    }
+    return new Response(JSON.stringify({status:"success"}),{status:200});
+  };
+  await api.emailResumePDF("test",pdf);
+  await api.careerPost("test","email-apply",{enabled:true,dailyLimit:1,recipients:"ashby:example=careers@example.com",consent:true});
+});
