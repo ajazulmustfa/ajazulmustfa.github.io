@@ -30,6 +30,9 @@ var emailApplyMigration string
 //go:embed migrations/006_portal_apply.sql
 var portalApplyMigration string
 
+//go:embed migrations/007_recruiter_tracking.sql
+var recruiterTrackingMigration string
+
 func poolConfig(databaseURL string) (*pgxpool.Config, error) {
 	u, err := url.Parse(databaseURL)
 	if err != nil || u.Hostname() == "" || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
@@ -94,7 +97,7 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if _, err := tx.Exec(ctx, "CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())"); err != nil {
 		return err
 	}
-	for index, migration := range []string{savedJobsMigration, careerMigration, applicationWorkspaceMigration, preparationWorkerMigration, emailApplyMigration, portalApplyMigration} {
+	for index, migration := range []string{savedJobsMigration, careerMigration, applicationWorkspaceMigration, preparationWorkerMigration, emailApplyMigration, portalApplyMigration, recruiterTrackingMigration} {
 		version := index + 1
 		var applied bool
 		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = $1)", version).Scan(&applied); err != nil {

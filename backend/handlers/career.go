@@ -25,6 +25,8 @@ func RegisterCareer(admin *gin.RouterGroup, service *career.Service) {
 	routes.POST("/discovery", middleware.RateLimit(6), h.Discover)
 	routes.POST("/settings", h.Settings)
 	routes.POST("/preparation", middleware.RateLimit(6), h.PreparationSettings)
+	routes.POST("/tracking", middleware.RateLimit(6), h.TrackingSettings)
+	routes.POST("/tracking/clear", middleware.RateLimit(4), h.ClearTracking)
 	routes.POST("/portal-apply", middleware.RateLimit(6), h.PortalApplySettings)
 	routes.POST("/email-apply", middleware.RateLimit(6), h.EmailApplySettings)
 	routes.POST("/email-apply/resume", middleware.RateLimit(4), h.EmailResume)
@@ -140,7 +142,17 @@ func (h *CareerHandler) State(c *gin.Context) {
 		careerResponse(c, nil, err)
 		return
 	}
-	careerResponse(c, gin.H{"sources": sources, "runs": runs, "jobs": jobs, "settings": settings, "applications": apps, "preparation": preparation, "emailApply": emailApply, "portalApply": portalApply, "aiAvailable": h.service.AIAvailable(), "aiStatus": h.service.AIStatus(), "pdfAvailable": h.service.PDFAvailable(), "workerEnabled": h.service.WorkerEnabled(), "chatDiscoveryAvailable": h.service.WorkerEnabled() && h.service.AIAvailable()}, nil)
+	tracking, err := h.service.TrackingStatus(ctx)
+	if err != nil {
+		careerResponse(c, nil, err)
+		return
+	}
+	reports, err := h.service.DailyReports(ctx, time.Now())
+	if err != nil {
+		careerResponse(c, nil, err)
+		return
+	}
+	careerResponse(c, gin.H{"sources": sources, "runs": runs, "jobs": jobs, "settings": settings, "applications": apps, "preparation": preparation, "emailApply": emailApply, "portalApply": portalApply, "tracking": tracking, "dailyReports": reports, "aiAvailable": h.service.AIAvailable(), "aiStatus": h.service.AIStatus(), "pdfAvailable": h.service.PDFAvailable(), "workerEnabled": h.service.WorkerEnabled(), "chatDiscoveryAvailable": h.service.WorkerEnabled() && h.service.AIAvailable()}, nil)
 }
 func (h *CareerHandler) AddSource(c *gin.Context) {
 	var input struct {
@@ -350,6 +362,22 @@ func (h *CareerHandler) PreparationSettings(c *gin.Context) {
 	ctx, cancel := careerContext(c)
 	defer cancel()
 	done(c, h.service.SavePreparationSettings(ctx, input))
+}
+
+func (h *CareerHandler) TrackingSettings(c *gin.Context) {
+	var input career.TrackingSettings
+	if !decodeCareer(c, &input, 1024) {
+		return
+	}
+	ctx, cancel := careerContext(c)
+	defer cancel()
+	done(c, h.service.SaveTrackingSettings(ctx, input))
+}
+
+func (h *CareerHandler) ClearTracking(c *gin.Context) {
+	ctx, cancel := careerContext(c)
+	defer cancel()
+	done(c, h.service.ClearTracking(ctx))
 }
 
 func (h *CareerHandler) PortalApplySettings(c *gin.Context) {

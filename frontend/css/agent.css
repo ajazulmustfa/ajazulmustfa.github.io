@@ -178,3 +178,20 @@ svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width:
   .sidebar-footer .nav-link { white-space: normal; min-width: 0; }
   input[type="file"] { max-width: 100%; }
 }
+
+#application-board .report-panel { margin-block: 16px; }
+.report-panel h3, .tracking-panel summary { font-size: 18px; font-weight: 650; }
+.tracking-panel summary { cursor: pointer; }
+.tracking-panel { margin-bottom: 16px; }
+.tracking-panel[open] { display: grid; gap: 10px; }
+.tracking-panel .check-label { align-items: flex-start; }
+.tracking-panel .job-actions { margin-top: 0; }
+.tracking-panel .job-actions button { max-width: 100%; white-space: normal; }
+.tracking-panel p:empty { display: none; }
+#daily-reports { margin-top: 12px; }
+#tracking-replies { display: grid; gap: 8px; max-height: 22rem; overflow-y: auto; }
+#daily-reports .job-card, #tracking-replies .job-card {
+  padding: 14px; font-size: 14px; line-height: 1.45; background: var(--surface-raised);
+}
+#daily-reports strong, #tracking-replies strong { color: var(--accent); }
+@media (max-width: 900px) { #daily-reports { grid-template-columns: minmax(0, 1fr); } }

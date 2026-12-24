@@ -480,6 +480,7 @@ func TestCareerPostgres(t *testing.T) {
 	if next, err := s.reservePortalApplication(ctx); err != nil || next.id != 0 {
 		t.Fatal("portal combined cap not enforced", err)
 	}
+	checkTrackingPostgres(t, ctx, s, candidate.id)
 	if err := s.SaveEmailResume(ctx, nil); err != nil {
 		t.Fatal(err)
 	}

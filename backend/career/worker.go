@@ -26,6 +26,9 @@ func (s *Service) RunWorker(ctx context.Context) {
 		if err := s.portalApplyStep(ctx); err != nil && ctx.Err() == nil {
 			log.Print("Career portal application worker: operation failed")
 		}
+		if err := s.trackingStep(ctx); err != nil && ctx.Err() == nil {
+			log.Print("Career recruiter tracking worker: operation failed")
+		}
 		timer := time.NewTimer(10 * time.Minute)
 		select {
 		case <-ctx.Done():

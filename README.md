@@ -143,3 +143,28 @@ Official docs: https://github.com/Lever/postings-api ; https://developers.ashbyh
 Only employers who explicitly provide a Greenhouse Job Board API key may be connected for submission. Set `CAREER_GREENHOUSE_APPLICATION_KEYS` privately on EC2 to a JSON object mapping exact lowercase board slugs to employer-provided keys. Never put keys in GitHub or the frontend. Public job discovery does not grant submission access. EU-specific boards, additional mandatory screening, consent, demographic and location questions are not supported by this connector. Use manual submission for those jobs.
 
 Save the original CV and applicant profile, enable recurring discovery and preparation, then explicitly enable the authorized board(s) in Applications. The email and portal settings share the attempt ledger and count towards each enabled channel's configured 24-hour cap. Only the original CV and verified basic profile fields are submitted; private AI drafts are not submitted. An ambiguous response is never retried automatically. No employer receipt is claimed merely from a successful API response. Replacing or deleting the CV stops both channels. No live submission is performed by CI.
+
+### Recruiter replies and daily application reporting
+
+The private Applications page shows today's and yesterday's IST report using persisted runs, draft tasks, submission attempts and matched reply metadata. Acceptance counts mean provider acceptance, not employer receipt; match counts can include repeats. Reports do not send email or require an external paid service.
+
+#### Optional Gmail setup
+
+The report is available without Gmail. Tracking is off by default. Use a dedicated Google OAuth desktop client. The **gmail.readonly** scope grants read access across the mailbox. The API worker uses it for the Gmail profile, a search by sent Message-ID and selected headers of matching threads. It never requests attachment or body data, marks messages read, or uses AI to process mail.
+
+1. In your own Google Cloud project, enable the Gmail API and configure OAuth consent. If the app is in Testing, add the sending Gmail account as a test user. Create a **Desktop app** OAuth client and download its JSON outside the project. Use the same account as `CAREER_APPLY_GMAIL`. Google may expire external Testing-mode refresh tokens after seven days. Follow the applicable Google personal-use and verification rules.
+2. On a trusted personal computer with an active browser, run the helper once. Windows PowerShell example from the repository root
+
+   ```powershell
+   py -m pip install --user "google-auth-oauthlib>=1.2,<2"
+   py tools/id7m_gmail_setup.py "$HOME\Downloads\client_secret.json"
+   ```
+
+   Use the actual downloaded file name. The helper starts a temporary loopback listener on your computer and opens Google's consent screen. It writes `.id7m-gmail.env` in your home folder without printing the OAuth credentials. Keep this file and the client JSON in a private, unshared folder. On Windows the file inherits folder permissions. The helper never contacts the portfolio server and does not activate tracking.
+3. At the approved combined release, transfer the three settings from that file securely into the protected backend environment file alongside `CAREER_APPLY_GMAIL`. The names are `CAREER_GMAIL_CLIENT_ID`, `CAREER_GMAIL_CLIENT_SECRET`, and `CAREER_GMAIL_REFRESH_TOKEN`. Keep the values out of Git, chat, screenshots, CLI arguments and the frontend. Remove temporary credential copies after transfer. Reload the service as part of the planned deployment.
+4. In **Applications → Recruiter reply tracking**, opt in and enable. The background worker checks batches of up to five recent ID7M email submissions with at least ten minutes between scans. No local process, browser extension or active tab is needed. The account must match the sending address. The default worker checks only email applications from the last 90 days with recorded Message-IDs. Portal applications, manual applications and replies from another mailbox are excluded.
+5. Review suggested interviews and rejections in Gmail. The subject can give a hint, so application status stays under your control. The server stores matched IDs, subject, date and category, and displays up to 100 recent replies. Use **Stop tracking** or **Delete reply history and stop** in Applications. Clearing history preserves the original submission log and Gmail messages. If you re-enable, earlier matches can return. Revoke the OAuth grant with Google when finished.
+
+Offline setup checks run with `python -m unittest discover -s tools -p 'test_id7m_gmail_setup.py'`. GitHub CI uses synthetic Gmail and application fixtures.
+
+[Google desktop client quickstart](https://developers.google.com/workspace/gmail/api/quickstart/python) · [Gmail message search](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/list) · [Thread metadata](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.threads/get) · [Token expiry](https://developers.google.com/identity/protocols/oauth2#expiration)
