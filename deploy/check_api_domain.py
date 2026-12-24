@@ -4,7 +4,8 @@ import os
 import urllib.error
 import urllib.request
 
-NEW_API_BASE = "https://api.ajazul.is-a.dev/api/v1"
+NEW_API_BASE = "https://api.ajazul.is-a.dev"
+LEGACY_NEW_API_BASE = NEW_API_BASE + "/api/v1"
 FRONTEND = "https://ajazul.is-a.dev"
 
 
@@ -13,8 +14,8 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def check_endpoint(opener, path, expected_status, expected_payload):
-    url = NEW_API_BASE + path
+def check_endpoint(opener, base, path, expected_status, expected_payload):
+    url = base + path
     request = urllib.request.Request(url, headers={"Origin": FRONTEND, "Accept": "application/json"})
     try:
         try:
@@ -32,12 +33,13 @@ def check_endpoint(opener, path, expected_status, expected_payload):
 def ready_for_cutover(base):
     # Existing settings are unaffected. Validate the new domain before publishing
     # a Pages artifact that would direct browsers (and credentials) there.
-    if base.strip().rstrip("/") != NEW_API_BASE:
+    base = base.strip().rstrip("/")
+    if base not in (NEW_API_BASE, LEGACY_NEW_API_BASE):
         return True
     opener = urllib.request.build_opener(NoRedirect())
     return (
-        check_endpoint(opener, "/health", 200, {"status": "success"}) and
-        check_endpoint(opener, "/admin/career/state", 401, {"error": "Valid access token required"})
+        check_endpoint(opener, base, "/health", 200, {"status": "success"}) and
+        check_endpoint(opener, base, "/admin/career/state", 401, {"error": "Valid access token required"})
     )
 
 
