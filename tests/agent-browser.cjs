@@ -376,6 +376,7 @@ async function testCareerV1(page) {
   await page.locator("#email-apply-summary").filter({hasText:"Off ·"}).waitFor();
   await page.locator("#portal-boards").fill("example");
   await page.locator("#portal-consent").check();
+  page.once("dialog", function approvePortalApply(dialog) { return dialog.accept(); });
   await page.locator("#enable-portal-apply").click();
   await page.locator("#portal-apply-summary").filter({hasText:"Enabled ·"}).waitFor();
   await page.locator("#stop-portal-apply").click();
