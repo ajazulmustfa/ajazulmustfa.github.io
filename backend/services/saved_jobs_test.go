@@ -64,8 +64,8 @@ func TestSavedJobsPostgres(t *testing.T) {
 		t.Fatal("migration is not repeatable")
 	}
 	var versions int
-	if err := pool.QueryRow(ctx, "SELECT count(*) FROM schema_migrations").Scan(&versions); err != nil || versions != 4 {
-		t.Fatal("expected four applied migrations")
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM schema_migrations").Scan(&versions); err != nil || versions != 5 {
+		t.Fatal("expected five applied migrations")
 	}
 	store := NewSavedJobs(pool)
 	checkSavedCount(t, ctx, store, 0)
