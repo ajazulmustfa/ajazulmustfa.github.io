@@ -248,7 +248,7 @@ func (s *Service) saveTurn(ctx context.Context, question, answer string) error {
 }
 
 func (s *Service) Applications(ctx context.Context) ([]Application, error) {
-	rows, err := s.pool.Query(ctx, `SELECT a.id,o.id,o.data - 'description',a.status,a.notes,a.updated_at FROM career_applications a JOIN career_opportunities o ON o.id=a.opportunity_id ORDER BY a.updated_at DESC LIMIT 250`)
+	rows, err := s.pool.Query(ctx, `SELECT a.id,o.id,o.data - 'description',a.status,a.notes,a.updated_at,coalesce(e.status,'') FROM career_applications a JOIN career_opportunities o ON o.id=a.opportunity_id LEFT JOIN career_email_apply_attempts e ON e.application_id=a.id ORDER BY a.updated_at DESC LIMIT 250`)
 	if err != nil {
 		return nil, err
 	}
@@ -257,7 +257,7 @@ func (s *Service) Applications(ctx context.Context) ([]Application, error) {
 	for rows.Next() {
 		var a Application
 		var id int64
-		if err := rows.Scan(&a.ID, &id, &a.Job, &a.Status, &a.Notes, &a.UpdatedAt); err != nil {
+		if err := rows.Scan(&a.ID, &id, &a.Job, &a.Status, &a.Notes, &a.UpdatedAt, &a.EmailStatus); err != nil {
 			return nil, err
 		}
 		a.Job.ID = id
