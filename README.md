@@ -87,7 +87,7 @@ Contact tests use a mock sender or a local test HTTP server; they do not send re
 
 GitHub Pages hosts static files and cannot run a Go server. The Pages workflow runs Go to export the actual read-only API responses into `frontend/api-data/` before publishing. Without a live API URL, the website uses these generated files; contact submission is disabled. The generated folder is ignored by Git.
 
-For live API calls, deploy the backend separately over HTTPS (such as on EC2) and set the public repository Actions variable `PORTFOLIO_API_BASE` to the deployed HTTPS URL ending in `/api/v1`. The browser then calls the real Go endpoints directly; it does not silently fall back to snapshots on API failures. See [contact setup](backend/CONTACT_SETUP.md) for Resend and CORS.
+For the registered backend hostname `api.ajazul.is-a.dev`, follow the [API domain migration](deploy/API_DOMAIN.md) before switching the live website. For live API calls, deploy the backend separately over HTTPS (such as on EC2) and set the public repository Actions variable `PORTFOLIO_API_BASE` to the deployed HTTPS URL ending in `/api/v1`. The browser then calls the real Go endpoints directly; it does not silently fall back to snapshots on API failures. See [contact setup](backend/CONTACT_SETUP.md) for Resend and CORS.
 
 Backend hosting and email credentials are not provisioned by the frontend deployment. The custom domain and existing portfolio assets are unchanged.
 

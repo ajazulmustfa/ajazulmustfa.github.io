@@ -1,5 +1,10 @@
 # Backend CI/CD on the existing EC2 instance
 
+For the new backend hostname, see [API domain migration](API_DOMAIN.md). Keep
+DuckDNS active until the new HTTPS endpoint is verified. Set the optional
+`PORTFOLIO_PUBLIC_API_ORIGIN` in the protected deployment environment to the
+verified new origin after migration; the default remains DuckDNS.
+
 GitHub builds and tests Linux x86-64 Go binaries. The existing EC2 instance pulls
 approved release artifacts over outbound HTTPS. No inbound SSH rule changes,
 AWS IAM keys, self-hosted runner, S3 bucket, extra EC2 instance or paid service is
