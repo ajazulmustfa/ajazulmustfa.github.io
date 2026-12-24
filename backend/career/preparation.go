@@ -184,6 +184,11 @@ func (s *Service) claimPreparation(ctx context.Context, now time.Time) (preparat
 		LEFT JOIN career_applications a ON a.opportunity_id=o.id
 		LEFT JOIN career_preparation_tasks t ON t.application_id=a.id
 		WHERE o.run_id=(SELECT id FROM career_runs WHERE status IN ('complete','partial') ORDER BY id DESC LIMIT 1)
+		AND EXISTS(
+			SELECT 1 FROM career_sources src WHERE src.provider=o.data->>'provider'
+			AND lower(src.slug)=lower(split_part(o.data->>'applyUrl','/',4))
+			AND lower(src.company)=lower(o.data->>'company')
+		)
 		AND (a.id IS NULL OR (a.status='review' AND t.status='retry' AND t.attempts<2 AND t.next_attempt_at<=now()
 			AND NOT EXISTS(SELECT 1 FROM career_application_drafts d WHERE d.application_id=a.id)))
 		AND NOT EXISTS(
@@ -310,7 +315,13 @@ func (s *Service) preparationStep(ctx context.Context) error {
 	// new calls; an already-started request cannot be recalled and is discarded.
 	dbCtx, cancel = context.WithTimeout(ctx, 8*time.Second)
 	var enabled bool
-	err = s.pool.QueryRow(dbCtx, "SELECT p.enabled AND EXISTS(SELECT 1 FROM career_settings WHERE enabled) AND EXISTS(SELECT 1 FROM career_preparation_tasks WHERE application_id=$1 AND status='running' AND attempts=$2) FROM career_preparation_settings p WHERE id=1", claim.ID, claim.Attempts).Scan(&enabled)
+	err = s.pool.QueryRow(dbCtx, `SELECT p.enabled AND EXISTS(SELECT 1 FROM career_settings WHERE enabled) AND EXISTS(
+		SELECT 1 FROM career_preparation_tasks t JOIN career_applications a ON a.id=t.application_id
+		JOIN career_opportunities o ON o.id=a.opportunity_id JOIN career_sources src
+		ON src.provider=o.data->>'provider' AND lower(src.slug)=lower(split_part(o.data->>'applyUrl','/',4))
+		AND lower(src.company)=lower(o.data->>'company')
+		WHERE t.application_id=$1 AND t.status='running' AND t.attempts=$2
+	) FROM career_preparation_settings p WHERE id=1`, claim.ID, claim.Attempts).Scan(&enabled)
 	cancel()
 	var draft string
 	if err == nil && enabled {
