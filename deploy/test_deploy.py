@@ -170,6 +170,31 @@ class DeployTests(unittest.TestCase):
                     self.assertTrue(deploy.healthy(False, public=False))
                     self.assertEqual(check.call_args.args[0], deploy.LOCAL)
 
+    def test_short_public_health_opt_in_keeps_rollback_compatible(self):
+        with patch.dict(os.environ, {"PORTFOLIO_PUBLIC_API_ORIGIN": deploy.NEW_PUBLIC,
+                                     "PORTFOLIO_PUBLIC_API_PREFIX": ""}, clear=True):
+            with patch.object(deploy, "check_endpoint", return_value=True) as check:
+                self.assertTrue(deploy.healthy(True))
+                paths = [call.args[1] for call in check.call_args_list]
+                self.assertEqual(paths, [
+                    "/api/v1/health", "/api/v1/admin/career/state",
+                    "/api/v1/admin/career/messages", "/api/v1/admin/career/resume",
+                    "/health", "/admin/career/state", "/admin/career/messages",
+                    "/admin/career/resume",
+                ])
+                check.reset_mock()
+                self.assertTrue(deploy.healthy(False, public=False))
+                self.assertEqual(check.call_args.args[1], "/api/v1/health")
+
+    def test_invalid_short_public_prefix_is_rejected(self):
+        for origin, prefix in ((deploy.LEGACY_PUBLIC, ""), (deploy.NEW_PUBLIC, "/bad")):
+            with patch.dict(os.environ, {"PORTFOLIO_PUBLIC_API_ORIGIN": origin,
+                                         "PORTFOLIO_PUBLIC_API_PREFIX": prefix}, clear=True):
+                with patch.object(deploy, "check_endpoint", return_value=True) as check:
+                    with self.assertRaisesRegex(deploy.DeployError, "Invalid PORTFOLIO_PUBLIC_API_PREFIX"):
+                        deploy.healthy(True)
+                    check.assert_not_called()
+
     def test_no_token_on_storage_redirect(self):
         self.assertIsNone(deploy.request("https://storage.example/zip").get_header("Authorization"))
         self.assertEqual(deploy.request("https://api.github.com", "dummy").get_header("Authorization"),
