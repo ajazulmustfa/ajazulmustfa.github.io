@@ -212,29 +212,19 @@ preview artifact is not deployable. EC2 connectivity, systemd permissions,
 actual Neon backup, and GitHub API delivery must be verified during the first
 authorized installation. No free-tier guarantee is made.
 
-## Optional short login URL
+## Short public API URLs
 
-Keep the existing versioned API and add only an exact alias for POST /auth/login.
-On EC2 inspect the active HTTPS server configuration with `sudo nginx -T` locally
-(do not share configuration containing secrets). Back up the active configuration
-outside the included conf.d directory. In the existing HTTPS server for
-ajazul-api.duckdns.org, add this location alongside the existing /api/ location:
+The new API origin uses canonical paths such as `/health`, `/auth/login` and
+`/admin/career/state`. Follow [API domain migration](API_DOMAIN.md) to install
+and validate the HTTPS template on the existing server before switching the
+public API base. The DuckDNS host, older versioned callers and the existing
+rollback mechanism remain compatible.
 
-```nginx
-location = /auth/login {
-    rewrite ^ /api/v1/auth/login last;
-}
-```
-
-The internal rewrite preserves the request method, body and query string and
-uses the existing API proxy, authentication and rate limiter. Do not add a
-second server block or replace the existing /api/ proxy. Check that no existing
-exact location conflicts. Run `sudo nginx -t && sudo systemctl reload nginx`.
-After configuring the API client Basic Auth settings described in
-[Admin API authentication](../backend/AUTH_SETUP.md), test both HTTPS login
-URLs in Postman using the same Basic Auth and admin login credentials.
-Never publish passwords or tokens. Both should return the same response schema.
-Check health and confirm an unauthenticated protected API still returns 401.
-If validation fails, restore the backed-up configuration and validate before
-reloading. This is a manual Nginx change, not applied by backend CI/CD or by
-merging this documentation. No DNS, frontend or Go change is required.
+Only after the new short HTTPS health and protected-route checks pass, use
+`PORTFOLIO_PUBLIC_API_ORIGIN=https://api.ajazul.is-a.dev` and an empty
+`PORTFOLIO_PUBLIC_API_PREFIX=` in the protected deploy environment.
+Set the frontend Actions variable to the same origin with no path, then
+publish through its existing verification gate. No credentials belong in these
+public URLs. The change does not activate paid services or modify the server
+automatically; Nginx installation and approved backend deployment remain
+separate operations.
