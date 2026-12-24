@@ -14,6 +14,7 @@ let navigateToSources;
 let activeSources = [];
 let profileRevision = null;
 let preparation = null;
+let emailApply = null;
 let selectedDraft = null;
 const applicantFields = {firstName:"profile-first",lastName:"profile-last",email:"profile-email",phone:"profile-phone",linkedin:"profile-linkedin",github:"profile-github",website:"profile-website",years:"profile-years"};
 const attemptedTargets = new Set();
@@ -40,6 +41,13 @@ export function clearCareer() {
   clearApplicationDraft();
   clearProfileFields();
   preparation = null;
+  emailApply = null;
+  el("email-recipients").value = el("email-resume-file").value = "";
+  el("email-limit").value = 1;
+  el("email-consent").checked = false;
+  for (const id of ["save-email-resume","delete-email-resume","enable-email-apply","stop-email-apply"]) el(id).disabled = true;
+  text("email-apply-summary","");
+  text("email-apply-status","");
   el("preparation-limit").value = 3;
   el("preparation-consent").checked = false;
   el("save-preparation").disabled = el("stop-preparation").disabled = true;
@@ -153,6 +161,7 @@ function renderState(state) {
   renderJobs(state.jobs);
   renderApplications(state.applications);
   renderPreparation(state);
+  renderEmailApply(state);
 }
 
 function setFilters(settings) {
@@ -251,12 +260,13 @@ function renderApplications(applications) {
   if (!applications.length) list.append(node("p","No applications queued for review.","muted"));
   for (const item of applications) {
     const card = jobCard(item.job);
+    if (item.emailStatus) card.append(node("p", "Email delivery: "+({sent:"Gmail accepted; employer receipt unconfirmed",reserved:"reserved; do not send again",uncertain:"uncertain — check Sent mail before manual submission",skipped:"skipped; review manually"}[item.emailStatus] || item.emailStatus),"muted"));
     const fields = node("div","","application-fields");
     const label = node("label","Application status");
     const select = node("select","");
     label.htmlFor = select.id = "application-id-"+item.id;
     for (const value of transitions(item.status)) {
-      const option = node("option",value === "applied" ? "Applied manually" : value);
+      const option = node("option",value === "applied" ? (item.emailStatus === "sent" ? "Applied by email (Gmail accepted)" : "Applied manually") : value);
       option.value = value; select.append(option);
     }
     select.value = item.status;
@@ -646,3 +656,69 @@ async function stopPreparation() {
 }
 el("save-preparation").addEventListener("click",enablePreparation);
 el("stop-preparation").addEventListener("click",stopPreparation);
+
+function renderEmailApply(state) {
+  const status = state.emailApply;
+  const enabled = status && status.enabled;
+  el("save-email-resume").disabled = !status || !state.pdfAvailable;
+  el("delete-email-resume").disabled = !status || !status.resumeReady;
+  el("enable-email-apply").disabled = !status || !status.configured || !status.resumeReady || !state.preparation?.enabled || !state.settings.enabled || !state.workerEnabled;
+  el("stop-email-apply").disabled = !enabled;
+  if (!status) {
+    text("email-apply-summary","Email auto-apply requires the updated backend.");
+    return;
+  }
+  if (!emailApply) {
+    el("email-recipients").value = status.recipients;
+    el("email-limit").value = status.dailyLimit;
+  }
+  emailApply = status;
+  const mode = !status.configured ? "Gmail sender not configured" : enabled ? "Enabled (eligible email applications only)" : "Off";
+  text("email-apply-summary", mode+" · "+(status.resumeReady?"Original CV saved":"Original CV missing")+" · "+status.attempts+"/"+status.dailyLimit+" attempts in 24h · "+status.sent+" sent · "+status.uncertain+" reserved/uncertain · "+status.skipped+" skipped");
+}
+async function saveEmailResume() {
+  const file = el("email-resume-file").files[0];
+  if (!token || writeBusy || !file || file.size > 2097152) {
+    text("email-apply-status","Choose a PDF up to 2 MB.");
+    return;
+  }
+  const current = generation;
+  writeBusy = true;
+  try {
+    await api.emailResumePDF(token,file);
+    if (current !== generation) return;
+    el("email-resume-file").value = "";
+    el("email-consent").checked = false;
+    text("email-apply-status","Original CV saved privately. Sending disabled until you enable it again.");
+    await refresh();
+  } catch (error) {
+    if (current === generation) text("email-apply-status",error.message);
+  } finally {
+    if (current === generation) writeBusy = false;
+  }
+}
+async function deleteEmailResume() {
+  if (!window.confirm("Delete the original CV and disable email sending?")) return;
+  if (await write("email-apply/resume/delete",{},"email-apply-status","Original CV deleted; sending disabled.")) el("email-consent").checked = false;
+}
+async function enableEmailApply() {
+  if (!emailApply || !el("email-consent").checked) {
+    text("email-apply-status","Verify employer application mailboxes and confirm sending consent.");
+    return;
+  }
+  const dailyLimit = Number(el("email-limit").value);
+  const recipients = el("email-recipients").value.trim();
+  if (!recipients || !Number.isInteger(dailyLimit) || dailyLimit < 1 || dailyLimit > 3) {
+    text("email-apply-status","Add verified board=mailbox entries and a limit of 1–3.");
+    return;
+  }
+  if (!window.confirm("Enable real automatic email applications using your original CV? Only explicit employer email invitations will qualify.")) return;
+  if (await write("email-apply",{enabled:true,dailyLimit,recipients,consent:true},"email-apply-status","Email auto-apply enabled. No message is marked sent until Gmail accepts it.")) el("email-consent").checked = false;
+}
+async function stopEmailApply() {
+  if (await write("email-apply",{enabled:false},"email-apply-status","Stopped. An already-started send cannot be recalled.")) el("email-consent").checked = false;
+}
+el("save-email-resume").addEventListener("click",saveEmailResume);
+el("delete-email-resume").addEventListener("click",deleteEmailResume);
+el("enable-email-apply").addEventListener("click",enableEmailApply);
+el("stop-email-apply").addEventListener("click",stopEmailApply);
