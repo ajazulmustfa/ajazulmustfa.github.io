@@ -40,10 +40,10 @@ process-wide rate limit of eight requests per minute.
 
 ## Configure Basic Auth for Postman and private clients
 
-`POST /api/v1/auth/login` now requires a dedicated API client username and
+`POST /auth/login` now requires a dedicated API client username and
 password in addition to the existing admin email and password in the JSON body.
 No static client credentials belong in frontend JavaScript. The browser uses
-`POST /api/v1/auth/tab/login` with the existing admin email and password and
+`POST /auth/tab/login` with the existing admin email and password and
 keeps its normal tab renewal and Bearer/role checks.
 
 Create a separate random 32-byte client password on a trusted machine with
@@ -75,26 +75,25 @@ APIs must still use Bearer JWTs, and admin routes require the admin role.
 
 ## Test in Postman
 
-Use the new backend hostname after completing [API domain migration](../deploy/API_DOMAIN.md).
+Use the short endpoints on the new backend hostname after completing [API domain migration](../deploy/API_DOMAIN.md).
 Until its HTTPS and frontend cutover checks pass, continue using
 `https://ajazul-api.duckdns.org/api/v1` with the same endpoint paths.
 
-1. POST `https://api.ajazul.is-a.dev/api/v1/auth/login` (or
-   `http://localhost:8080/api/v1/auth/login` for local development). Choose
+1. POST `https://api.ajazul.is-a.dev/auth/login` (or
+   `http://localhost:8080/auth/login` for local development). Choose
    Authorization → Basic Auth and use the API client username and generated
    API password. Set Content-Type to application/json and enter the existing
    admin email and password in the raw JSON body.
    A request using No Auth should return 401 once configured.
-   If the optional Nginx `/auth/login` alias has been installed, it has the
-   same requirements.
+   The legacy versioned route shares the same authentication and rate limit.
 2. Copy the returned `access_token` in a private local variable. Set Postman
    Authorization → Bearer Token for subsequent protected API requests.
-3. GET `https://api.ajazul.is-a.dev/api/v1/auth/me` to view the authenticated email
+3. GET `https://api.ajazul.is-a.dev/auth/me` to view the authenticated email
    and role.
-4. GET `https://api.ajazul.is-a.dev/api/v1/admin/overview` to view the protected
-   operational summary, or GET `https://api.ajazul.is-a.dev/api/v1/admin/agent`
+4. GET `https://api.ajazul.is-a.dev/admin/overview` to view the protected
+   operational summary, or GET `https://api.ajazul.is-a.dev/admin/agent`
    to view the private agent dashboard status.
-5. POST `https://api.ajazul.is-a.dev/api/v1/auth/logout` with the same bearer token
+5. POST `https://api.ajazul.is-a.dev/auth/logout` with the same bearer token
    to revoke it. The next authenticated request with that token returns 401.
 
 Do not include a role in the login body. The server assigns the role.
@@ -119,11 +118,11 @@ no refresh token. The separate tab session endpoints below support the dashboard
 
 ## Renewable dashboard tab sessions
 
-- POST /api/v1/auth/tab/login with the same login JSON to obtain a 15-minute
+- POST /auth/tab/login with the same login JSON to obtain a 15-minute
   access JWT and a renewal credential with a fixed 24-hour absolute expiry.
-- POST /api/v1/auth/tab/refresh using the renewal credential (Bearer) to obtain
+- POST /auth/tab/refresh using the renewal credential (Bearer) to obtain
   a new access JWT, never extending the original session deadline.
-- POST /api/v1/auth/tab/logout with the renewal credential revokes all access
+- POST /auth/tab/logout with the renewal credential revokes all access
   JWTs issued to that session. Ordinary JWT logout also revokes that family.
 - Session records (maximum 32 active) and hashes of renewal credentials are
   held in server memory; restarting the server invalidates them. Closing the
