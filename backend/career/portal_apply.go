@@ -420,4 +420,3 @@ func (s *Service) deliverReservedPortal(ctx context.Context, candidate emailCand
 	}
 	return tx.Commit(ctx)
 }
-
