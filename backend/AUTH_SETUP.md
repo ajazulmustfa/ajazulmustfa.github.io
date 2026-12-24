@@ -75,7 +75,11 @@ APIs must still use Bearer JWTs, and admin routes require the admin role.
 
 ## Test in Postman
 
-1. POST `https://ajazul-api.duckdns.org/api/v1/auth/login` (or
+Use the new backend hostname after completing [API domain migration](../deploy/API_DOMAIN.md).
+Until its HTTPS and frontend cutover checks pass, continue using
+`https://ajazul-api.duckdns.org/api/v1` with the same endpoint paths.
+
+1. POST `https://api.ajazul.is-a.dev/api/v1/auth/login` (or
    `http://localhost:8080/api/v1/auth/login` for local development). Choose
    Authorization → Basic Auth and use the API client username and generated
    API password. Set Content-Type to application/json and enter the existing
@@ -85,12 +89,12 @@ APIs must still use Bearer JWTs, and admin routes require the admin role.
    same requirements.
 2. Copy the returned `access_token` in a private local variable. Set Postman
    Authorization → Bearer Token for subsequent protected API requests.
-3. GET `https://ajazul-api.duckdns.org/api/v1/auth/me` to view the authenticated email
+3. GET `https://api.ajazul.is-a.dev/api/v1/auth/me` to view the authenticated email
    and role.
-4. GET `https://ajazul-api.duckdns.org/api/v1/admin/overview` to view the protected
-   operational summary, or GET `https://ajazul-api.duckdns.org/api/v1/admin/agent`
+4. GET `https://api.ajazul.is-a.dev/api/v1/admin/overview` to view the protected
+   operational summary, or GET `https://api.ajazul.is-a.dev/api/v1/admin/agent`
    to view the private agent dashboard status.
-5. POST `https://ajazul-api.duckdns.org/api/v1/auth/logout` with the same bearer token
+5. POST `https://api.ajazul.is-a.dev/api/v1/auth/logout` with the same bearer token
    to revoke it. The next authenticated request with that token returns 401.
 
 Do not include a role in the login body. The server assigns the role.

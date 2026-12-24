@@ -23,7 +23,8 @@ STATE_FILE = STATE_DIR / "state.json"
 BINARY = Path("/opt/portfolio/bin/portfolio-api")
 SERVICE = "portfolio-api.service"
 LOCAL = "http://127.0.0.1:7860"
-PUBLIC = "https://ajazul-api.duckdns.org"
+LEGACY_PUBLIC = "https://ajazul-api.duckdns.org"
+NEW_PUBLIC = "https://api.ajazul.is-a.dev"
 MAX_ARTIFACT = 64 * 1024 * 1024
 MAX_BINARY = 64 * 1024 * 1024
 MAX_DUMP = 256 * 1024 * 1024
@@ -253,8 +254,15 @@ def check_endpoint(base, path, expected_status, expected_json):
         return False
 
 
+def public_origin():
+    origin = os.environ.get("PORTFOLIO_PUBLIC_API_ORIGIN", LEGACY_PUBLIC).strip().rstrip("/")
+    if origin not in (LEGACY_PUBLIC, NEW_PUBLIC):
+        raise DeployError("Invalid PORTFOLIO_PUBLIC_API_ORIGIN")
+    return origin
+
+
 def healthy(new, public=True):
-    for base in ((LOCAL, PUBLIC) if public else (LOCAL,)):
+    for base in ((LOCAL, public_origin()) if public else (LOCAL,)):
         if not check_endpoint(base, "/api/v1/health", 200, {"status": "success"}):
             return False
         if new:

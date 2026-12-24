@@ -47,6 +47,10 @@ jobs:
           with open("frontend/js/config.js", "w") as output:
               output.write("window.PORTFOLIO_API_BASE = " + json.dumps(url) + ";\n")
           PY
+      - name: Verify new API domain before publishing
+        env:
+          API_BASE: ${{ vars.PORTFOLIO_API_BASE }}
+        run: python3 deploy/check_api_domain.py
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

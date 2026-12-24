@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import tempfile
 import unittest
 import zipfile
@@ -143,6 +144,31 @@ class DeployTests(unittest.TestCase):
             self.assertEqual(live.read_bytes(), b"old binary")
             self.assertNotIn("pending", state)
             self.assertEqual(state["last_attempt"], [5, 1])
+
+    def test_public_health_origin_can_switch_without_changing_default(self):
+        for origin, expected in (
+            (None, deploy.LEGACY_PUBLIC),
+            (deploy.LEGACY_PUBLIC, deploy.LEGACY_PUBLIC),
+            (deploy.NEW_PUBLIC + "/", deploy.NEW_PUBLIC),
+        ):
+            with patch.dict(os.environ, {}, clear=True):
+                if origin is not None:
+                    os.environ["PORTFOLIO_PUBLIC_API_ORIGIN"] = origin
+                with patch.object(deploy, "check_endpoint", return_value=True) as check:
+                    self.assertTrue(deploy.healthy(True))
+                    self.assertEqual([call.args[0] for call in check.call_args_list],
+                                     [deploy.LOCAL] * 4 + [expected] * 4)
+
+    def test_invalid_public_origin_does_not_block_local_rollback(self):
+        for origin in ("", "http://api.ajazul.is-a.dev", deploy.NEW_PUBLIC + "/api/v1",
+                       "https://unrelated.example", deploy.NEW_PUBLIC + "?x=1"):
+            with patch.dict(os.environ, {"PORTFOLIO_PUBLIC_API_ORIGIN": origin}):
+                with patch.object(deploy, "check_endpoint", return_value=True) as check:
+                    with self.assertRaisesRegex(deploy.DeployError, "Invalid PORTFOLIO_PUBLIC_API_ORIGIN"):
+                        deploy.healthy(True)
+                    check.assert_not_called()
+                    self.assertTrue(deploy.healthy(False, public=False))
+                    self.assertEqual(check.call_args.args[0], deploy.LOCAL)
 
     def test_no_token_on_storage_redirect(self):
         self.assertIsNone(deploy.request("https://storage.example/zip").get_header("Authorization"))
