@@ -18,7 +18,8 @@ let identityGate = null;
 const advancedJob = { ...sample, id: 11, provider:"ashby", date:sample.publishedAt,dateKind:"published or republished" };
 const careerState = {sources:[],runs:[],jobs:[],applications:[],aiAvailable:true,chatDiscoveryAvailable:true,pdfAvailable:false,workerEnabled:true,
   tracking:{enabled:false,configured:true,lastScan:null,result:"never",replies:[]},
-  dailyReports:[{date:"2026-12-24",discoveryRuns:1,reportedMatches:3,draftsReady:1,attempts:1,emailAccepted:1,portalAccepted:0,reservedOrUnclear:0,skipped:0,replies:0,possibleInterviews:0,possibleRejections:0}],
+  dailyReports:[{date:"2026-12-24",discoveryRuns:1,reportedMatches:3,draftsReady:1,attempts:1,emailAccepted:1,portalAccepted:0,reservedOrUnclear:0,skipped:0,replies:0,possibleInterviews:0,possibleRejections:0},
+    {date:"2026-12-23",discoveryRuns:2,reportedMatches:5,draftsReady:2,attempts:2,emailAccepted:0,portalAccepted:1,reservedOrUnclear:0,skipped:1,replies:0,possibleInterviews:0,possibleRejections:0}],
   portalApply:{enabled:false,authorizedBoards:["example"],resumeReady:true,dailyLimit:1,boards:"",attempts:0,sent:0,uncertain:0,skipped:0},
   emailApply:{enabled:false,configured:true,resumeReady:true,dailyLimit:1,recipients:"",attempts:0,sent:0,uncertain:0,skipped:0},
   preparation:{enabled:false,dailyLimit:3,attempts:0,ready:0,running:0,retry:0,failed:0,cancelled:0},
@@ -399,6 +400,11 @@ async function testCareerV1(page) {
   await page.locator("#tracking-replies").filter({hasText:"Interview invitation <b>fixture</b>"}).waitFor();
   assert.equal(await page.locator("#tracking-replies b").count(),0);
   assert.equal(careerState.applications[0].status,"approved");
+  await page.locator(".report-panel").screenshot({path:"agent-previews/daily-report.png"});
+  await page.setViewportSize({width:390,height:844});
+  assert.equal(await page.evaluate(noHorizontalOverflow),true);
+  await page.locator(".tracking-panel").screenshot({path:"agent-previews/recruiter-mobile.png"});
+  await page.setViewportSize({width:1440,height:1000});
   await page.locator("#stop-tracking").click();
   await page.locator("#tracking-summary").filter({hasText:"Off ·"}).waitFor();
   page.once("dialog", function clearMatchedReplies(dialog) { return dialog.accept(); });
@@ -460,6 +466,8 @@ async function testCareerV1(page) {
   assert.equal(await page.locator("#resume-text").inputValue(),"");
   assert.equal(await page.locator("#application-draft").inputValue(),"");
   assert.equal(await page.locator("#profile-first").inputValue(),"");
+  assert.equal(await page.locator("#daily-reports").textContent(),"");
+  assert.equal(await page.locator("#tracking-replies").textContent(),"");
 }
 
 async function run() {

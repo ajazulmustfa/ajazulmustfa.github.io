@@ -706,13 +706,13 @@ function renderDailyReports(reports) {
     list.append(node("p","Daily reporting requires the updated backend.","muted"));
     return;
   }
-  for (const report of reports) {
+  for (const [day,report] of reports.entries()) {
     const card = node("div","","job-card");
-    card.append(node("strong",report.date+" (IST)"),
-      node("p",report.discoveryRuns+" discovery runs · "+report.reportedMatches+" reported matches · "+report.draftsReady+" ready drafts"),
-      node("p",report.attempts+" submission attempts · "+report.emailAccepted+" Gmail accepted · "+report.portalAccepted+" portal accepted"),
+    card.append(node("strong",(day === 0 ? "Today" : "Yesterday")+" · "+report.date),
+      node("p","Searches "+report.discoveryRuns+" · Matches "+report.reportedMatches+" · Drafts ready "+report.draftsReady),
+      node("p","Attempts "+report.attempts+" · "+report.emailAccepted+" Gmail accepted · "+report.portalAccepted+" portal accepted"),
       node("p",report.reservedOrUnclear+" reserved/uncertain · "+report.skipped+" skipped"),
-      node("p",report.replies+" matched replies · "+report.possibleInterviews+" possible interviews · "+report.possibleRejections+" possible rejections","muted"));
+      node("p","Replies "+report.replies+" · Possible interviews "+report.possibleInterviews+" · Possible rejections "+report.possibleRejections,"muted"));
     list.append(card);
   }
 }
