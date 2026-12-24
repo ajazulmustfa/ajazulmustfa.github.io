@@ -111,9 +111,9 @@ func (s *Service) EmailApplyStatus(ctx context.Context) (EmailApplyStatus, error
 	out := EmailApplyStatus{Configured: emailSenderFromEnv().configured()}
 	err := s.pool.QueryRow(ctx, `SELECT enabled,daily_limit,recipients,octet_length(resume_pdf)>0,
 		(SELECT count(*) FROM career_email_apply_attempts WHERE created_at>now()-interval '24 hours'),
-		(SELECT count(*) FROM career_email_apply_attempts WHERE status='sent'),
-		(SELECT count(*) FROM career_email_apply_attempts WHERE status IN ('reserved','uncertain')),
-		(SELECT count(*) FROM career_email_apply_attempts WHERE status='skipped')
+		(SELECT count(*) FROM career_email_apply_attempts WHERE channel='email' AND status='sent'),
+		(SELECT count(*) FROM career_email_apply_attempts WHERE channel='email' AND status IN ('reserved','uncertain')),
+		(SELECT count(*) FROM career_email_apply_attempts WHERE channel='email' AND status='skipped')
 		FROM career_email_apply_settings WHERE id=1`).Scan(&out.Enabled, &out.DailyLimit, &out.Recipients, &out.ResumeReady, &out.Attempts, &out.Sent, &out.Uncertain, &out.Skipped)
 	return out, err
 }
@@ -165,8 +165,18 @@ func (s *Service) SaveEmailResume(ctx context.Context, pdf []byte) error {
 		pdf = []byte{}
 	}
 	// Replacing/deleting the original PDF revokes sending consent.
-	_, err := s.pool.Exec(ctx, "UPDATE career_email_apply_settings SET resume_pdf=$1,enabled=false WHERE id=1", pdf)
-	return err
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, "UPDATE career_email_apply_settings SET resume_pdf=$1,enabled=false WHERE id=1", pdf); err != nil {
+		return err
+	}
+	if _, err = tx.Exec(ctx, "UPDATE career_portal_apply_settings SET enabled=false WHERE id=1"); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 type emailCandidate struct {
