@@ -144,6 +144,11 @@
             <label>Role details
               <textarea name="message" rows="5" placeholder="Share the role, team and location..." required maxlength="5000"></textarea>
             </label>
+            <label for="contact-jd">Job description (optional)
+              <input id="contact-jd" name="jd" type="file" accept=".pdf,application/pdf" aria-describedby="contact-jd-hint">
+              <span class="attachment-hint" id="contact-jd-hint">PDF only · up to 2 MB. Sent with your inquiry by email.</span>
+            </label>
+            <button class="text-link clear-attachment" id="clear-contact-jd" type="button" hidden>Remove attachment</button>
             <button class="btn primary full" type="submit" id="send-message" disabled>Send message ✉</button>
             <p class="note" id="contact-note">Loading contact information…</p>
             <p class="status-message" id="contact-status" role="status" hidden></p>

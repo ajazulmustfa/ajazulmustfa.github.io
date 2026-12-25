@@ -199,6 +199,10 @@ h3 { margin: 0 0 12px; font-size: 21px; font-weight: 700; line-height: 1.35; let
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 13px; }
 .contact-form input, .contact-form select, .contact-form textarea { color: #e8eefb; background: #110f16; border: 1px solid #423b4d; border-radius: 8px; width: 100%; padding: 12px; font-weight: 400; }
 .contact-form textarea { resize: vertical; }
+.contact-form input[type="file"] { padding: 8px; cursor: pointer; }
+.contact-form input[type="file"]::file-selector-button { background: var(--surface-raised); color: #e8eefb; border: 1px solid #423b4d; border-radius: 5px; padding: 7px 10px; margin-right: 10px; cursor: pointer; font: inherit; }
+.contact-form .attachment-hint { color: #a5adc1; font-size: 12px; font-weight: 400; }
+.contact-form .clear-attachment { margin: -8px 0 15px; }
 .contact-form input::placeholder, .contact-form textarea::placeholder { color: #8898b1; }
 .status-message { color: #9ee7c1; margin: 10px 0 0; font-size: 14px; }
 .footer { display: flex; align-items: center; justify-content: space-between; gap: 20px; color: #a1abc0; padding-block: 28px; font-size: 14px; }

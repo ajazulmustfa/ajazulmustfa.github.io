@@ -1,14 +1,17 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"portfolio/models"
+	"portfolio/services"
 	"strings"
 	"testing"
 )
@@ -202,5 +205,99 @@ func TestShortAPIPreservesStaticFrontend(t *testing.T) {
 		if result.Code != http.StatusOK || result.Body.String() != expected {
 			t.Errorf("static %s: %d %s", path, result.Code, result.Body)
 		}
+	}
+}
+
+type jdTestSender struct {
+	calls int
+	request models.ContactRequest
+}
+
+func (s *jdTestSender) send(_ context.Context, req models.ContactRequest) error {
+	s.calls++
+	s.request = req
+	return nil
+}
+
+type jdTestFile struct {
+	name string
+	data []byte
+}
+
+func contactUploadRequest(t *testing.T, path string, files []jdTestFile) *http.Request {
+	t.Helper()
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	for key, value := range map[string]string{
+		"name": "Jane Doe", "email": "jane@example.com",
+		"type": "Full-time opportunity", "message": "Go engineer role",
+	} {
+		if err := writer.WriteField(key, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, file := range files {
+		part, err := writer.CreateFormFile("jd", file.name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := part.Write(file.data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodPost, path, &body)
+	request.Header.Set("Content-Type", writer.FormDataContentType())
+	return request
+}
+
+func TestContactJDMultipart(t *testing.T) {
+	pdf := []byte("%PDF-1.4\nfixture\n%%EOF\n")
+	for _, path := range []string{"/contact", "/api/v1/contact"} {
+		sender := &jdTestSender{}
+		router := NewRouter(sender.send)
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, contactUploadRequest(t, path, []jdTestFile{{"Hiring.PDF", pdf}}))
+		if response.Code != http.StatusOK || sender.calls != 1 ||
+			!bytes.Equal(sender.request.JD, pdf) || sender.request.Message != "Go engineer role" {
+			t.Fatalf("attachment failed for %s: HTTP %d, calls %d", path, response.Code, sender.calls)
+		}
+	}
+
+	// An optional attachment must not become mandatory for multipart clients.
+	sender := &jdTestSender{}
+	response := httptest.NewRecorder()
+	NewRouter(sender.send).ServeHTTP(response, contactUploadRequest(t, "/contact", nil))
+	if response.Code != http.StatusOK || sender.calls != 1 || sender.request.JD != nil {
+		t.Fatalf("multipart without attachment failed: HTTP %d", response.Code)
+	}
+
+	cases := []struct {
+		name   string
+		files  []jdTestFile
+		status int
+	}{
+		{"wrong extension", []jdTestFile{{"test.exe", pdf}}, http.StatusBadRequest},
+		{"spoofed PDF", []jdTestFile{{"test.pdf", []byte("not a PDF")}}, http.StatusBadRequest},
+		{"truncated PDF", []jdTestFile{{"test.pdf", []byte("%PDF-1.4")}}, http.StatusBadRequest},
+		{"empty PDF", []jdTestFile{{"test.pdf", nil}}, http.StatusBadRequest},
+		{"too large", []jdTestFile{{"test.pdf", bytes.Repeat([]byte("x"), services.MaxJDBytes+1)}}, http.StatusRequestEntityTooLarge},
+		{"two PDFs", []jdTestFile{{"one.pdf", pdf}, {"two.pdf", pdf}}, http.StatusBadRequest},
+	}
+	for _, test := range cases {
+		sender := &jdTestSender{}
+		response := httptest.NewRecorder()
+		NewRouter(sender.send).ServeHTTP(response, contactUploadRequest(t, "/contact", test.files))
+		if response.Code != test.status || sender.calls != 0 {
+			t.Errorf("%s: HTTP %d, sender calls %d", test.name, response.Code, sender.calls)
+		}
+	}
+
+	response = httptest.NewRecorder()
+	NewRouter(failingSender).ServeHTTP(response, contactUploadRequest(t, "/contact", []jdTestFile{{"test.pdf", pdf}}))
+	if response.Code != http.StatusServiceUnavailable {
+		t.Fatalf("attachment email failure returned HTTP %d", response.Code)
 	}
 }
