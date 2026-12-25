@@ -753,3 +753,36 @@ test("explicit local root is live, empty base still disables private API", async
   }
   assert.equal(urls.length, 2);
 });
+
+
+test("recruiter JD is uploaded with multipart and invalid files never reach the API", async function testJDContactUpload() {
+  globalThis.window = { PORTFOLIO_API_BASE: "https://api.example.com" };
+  const calls = [];
+  globalThis.fetch = async function mockJDContact(url, options) {
+    calls.push({ url, options });
+    return Response.json({ status: "sent" });
+  };
+  const api = await import("../frontend/js/api.js?jd-upload");
+  const inquiry = { name: "Jane", email: "jane@example.com", type: "Other", message: "Go role" };
+  const pdf = new File(["%PDF-1.4\nfixture\n%%EOF\n"], "role.PDF", { type: "application/pdf" });
+  assert.deepEqual(await api.sendContact(inquiry, pdf), { status: "sent" });
+  const { url, options } = calls[0];
+  assert.equal(url, "https://api.example.com/contact");
+  assert.equal(options.method, "POST");
+  assert.equal(options.headers, undefined);
+  assert.equal(options.redirect, "error");
+  assert.ok(options.body instanceof FormData);
+  for (const [key, value] of Object.entries(inquiry)) assert.equal(options.body.get(key), value);
+  const file = options.body.get("jd");
+  assert.equal(file.name, pdf.name);
+  assert.equal(await file.text(), await pdf.text());
+  for (const invalid of [
+    new File(["x"], "role.txt", { type: "text/plain" }),
+    new File(["x"], "role.pdf", { type: "text/plain" }),
+    new File([], "role.pdf", { type: "application/pdf" }),
+    new File([new Uint8Array(api.maxJDBytes + 1)], "large.pdf", { type: "application/pdf" }),
+  ]) assert.throws(function sendInvalid() { api.sendContact(inquiry, invalid); }, /PDF/);
+  assert.equal(calls.length, 1);
+  await api.sendContact(inquiry);
+  assert.deepEqual(JSON.parse(calls[1].options.body), inquiry);
+});
