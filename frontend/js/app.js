@@ -218,7 +218,19 @@ function setupContact(types) {
     ? "Send your inquiry directly from this website."
     : "The contact API is not connected yet. Please email me directly.");
 
+  byId("contact-jd").disabled = !hasLiveAPI;
+  byId("contact-jd").addEventListener("change", updateAttachmentControl);
+  byId("clear-contact-jd").addEventListener("click", clearContactAttachment);
   form.addEventListener("submit", submitContact);
+}
+
+function updateAttachmentControl() {
+  byId("clear-contact-jd").hidden = !byId("contact-jd").files.length;
+}
+
+function clearContactAttachment() {
+  byId("contact-jd").value = "";
+  updateAttachmentControl();
 }
 
 async function submitContact(event) {
@@ -230,11 +242,15 @@ async function submitContact(event) {
   submit.disabled = true;
   setStatus("contact-status", "Sending message…");
   try {
-    const data = Object.fromEntries(new FormData(form));
-    const result = await sendContact(data);
+    const fields = new FormData(form);
+    const attachment = fields.get("jd");
+    fields.delete("jd");
+    const data = Object.fromEntries(fields);
+    const result = await sendContact(data, attachment?.name ? attachment : undefined);
     if (result.status !== "sent") throw new Error("Message delivery was not confirmed.");
     setStatus("contact-status", "Message sent successfully. Thank you!");
     form.reset();
+    updateAttachmentControl();
   } catch (error) {
     setStatus("contact-status", error.message, true);
   } finally {
