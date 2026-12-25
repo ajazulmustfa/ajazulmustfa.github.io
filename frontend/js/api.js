@@ -43,11 +43,28 @@ export function getProject(id) {
   return get("projects/" + encodeURIComponent(id));
 }
 
-export function sendContact(form) {
+export const maxJDBytes = 2 * 1024 * 1024;
+
+export function sendContact(form, attachment) {
   if (!hasLiveAPI) {
     throw new Error("Please use the email address shown.");
   }
 
+  if (attachment) {
+    if (!/\.pdf$/i.test(attachment.name) || (attachment.type && attachment.type !== "application/pdf")) {
+      throw new Error("Please choose a PDF job description.");
+    }
+    if (!attachment.size || attachment.size > maxJDBytes) {
+      throw new Error("Choose a non-empty PDF up to 2 MB.");
+    }
+    const body = new FormData();
+    for (const key of ["name", "email", "type", "message"]) {
+      body.append(key, form[key] ?? "");
+    }
+    body.append("jd", attachment);
+    // The browser adds the multipart boundary. Never set Content-Type manually.
+    return request(baseURL + "/contact", { method: "POST", body, redirect: "error" });
+  }
   return request(baseURL + "/contact", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
