@@ -74,4 +74,5 @@ type ContactRequest struct {
 	Email   string `json:"email"`
 	Type    string `json:"type"`
 	Message string `json:"message"`
+	JD      []byte `json:"-"`
 }
