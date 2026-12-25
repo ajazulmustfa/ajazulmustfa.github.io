@@ -3,6 +3,7 @@ package services
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -14,6 +15,20 @@ import (
 	"strings"
 	"time"
 )
+
+const MaxJDBytes = 2 * 1024 * 1024
+
+// ValidateJD checks size and PDF signatures without parsing or executing the file.
+// Signature validation is not malware scanning.
+func ValidateJD(data []byte) error {
+	if len(data) == 0 || len(data) > MaxJDBytes {
+		return errors.New("Choose a non-empty PDF up to 2 MB")
+	}
+	if !bytes.HasPrefix(data, []byte("%PDF-")) || !bytes.HasSuffix(bytes.TrimSpace(data), []byte("%%EOF")) {
+		return errors.New("Job description must be a PDF file")
+	}
+	return nil
+}
 
 func ValidateContact(req *models.ContactRequest) error {
 	req.Name = strings.TrimSpace(req.Name)
@@ -33,6 +48,9 @@ func ValidateContact(req *models.ContactRequest) error {
 	}
 	if req.Message == "" || len(req.Message) > 5000 {
 		return errors.New("Enter a message (up to 5000 bytes)")
+	}
+	if req.JD != nil {
+		return ValidateJD(req.JD)
 	}
 	return nil
 }
@@ -57,6 +75,16 @@ func sendEmail(ctx context.Context, client *http.Client, endpoint, key, from, to
 		"reply_to": req.Email,
 		"subject": "Portfolio inquiry: " + req.Type,
 		"text": "Name: " + req.Name + "\nEmail: " + req.Email + "\n\n" + req.Message,
+	}
+
+	if req.JD != nil {
+		if err := ValidateJD(req.JD); err != nil {
+			return err
+		}
+		payload["attachments"] = []map[string]string{{
+			"filename": "job-description.pdf",
+			"content":  base64.StdEncoding.EncodeToString(req.JD),
+		}}
 	}
 
 	body, err := json.Marshal(payload)
