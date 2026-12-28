@@ -72,6 +72,7 @@ export function clearCareer() {
   token = "";
   clearInterval(polling);
   loading = configured = chatBusy = writeBusy = false;
+  el("voice-console").dataset.chatBusy = "false";
   navigateToChat = navigateToSources = null;
   activeSources = [];
   attemptedTargets.clear();
@@ -533,6 +534,7 @@ async function sendChat(event) {
   if (!message) return;
   const current = generation;
   chatBusy = true;
+  el("voice-console").dataset.chatBusy = "true";
   el("chat-send").disabled = true;
   el("agent-prompt").disabled = true;
   text("chat-status","Waiting for AI provider…");
@@ -549,6 +551,7 @@ async function sendChat(event) {
   finally {
     if (current === generation) {
       chatBusy = false;
+      el("voice-console").dataset.chatBusy = "false";
       el("resume-consent").checked = false;
       el("discovery-consent").checked = false;
       el("agent-prompt").disabled = el("chat-send").disabled = !canChat;
@@ -832,3 +835,4 @@ el("stop-portal-apply").addEventListener("click",stopPortalApply);
 el("enable-tracking").addEventListener("click",enableTracking);
 el("stop-tracking").addEventListener("click",stopTracking);
 el("clear-tracking").addEventListener("click",clearTracking);
+
