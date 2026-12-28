@@ -190,8 +190,18 @@ export function hologramState(voice,busy) {
 }
 const tints={idle:[.16,.83,1],listening:[.15,1,.76],thinking:[.67,.46,1],speaking:[.40,.91,1]};
 const labels={idle:"Standby",listening:"Listening",thinking:"Thinking",speaking:"Speaking"};
+// Keep a drawable or fallback face visible throughout asynchronous initialization.
+export function setFaceDisplay(canvas,fallback,phase) {
+  if(phase==="rendered"){
+    canvas.hidden=false;canvas.dataset.rendered="true";fallback.hidden=true;
+    return;
+  }
+  fallback.hidden=false;
+  delete canvas.dataset.rendered;
+  canvas.hidden=phase!=="loading";
+}
 function showFallback(canvas,fallback,renderStatus) {
-  canvas.hidden=true;fallback.hidden=false;
+  setFaceDisplay(canvas,fallback,"fallback");
   if(renderStatus)renderStatus.textContent="3D unavailable on this browser · voice still works.";
 }
 async function initialize(canvas,fallback,panel,renderStatus,containers) {
@@ -213,6 +223,7 @@ async function initialize(canvas,fallback,panel,renderStatus,containers) {
     if(!reduced.matches&&now-lastDraw<30){frame=requestAnimationFrame(draw);return;}
     lastDraw=now;
     const bounds=canvas.getBoundingClientRect();
+    if(bounds.width<=0||bounds.height<=0)return;
     const ratio=Math.min(devicePixelRatio||1,1.5,860/Math.max(1,bounds.width,bounds.height));
     const w=Math.max(1,Math.round(bounds.width*ratio)),h=Math.max(1,Math.round(bounds.height*ratio));
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
@@ -234,7 +245,12 @@ async function initialize(canvas,fallback,panel,renderStatus,containers) {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,mesh.wire);
     gl.drawElements(gl.LINES,mesh.edgeCount,gl.UNSIGNED_SHORT,0);
     gl.depthMask(true);gl.bindVertexArray(null);
-    canvas.dataset.rendered="true";
+    if(canvas.dataset.rendered!=="true"){
+      // Do not dismiss the fallback until the first WebGL draw succeeds.
+      if(gl.isContextLost()||gl.getError()!==gl.NO_ERROR){failed=true;fallbackView();return;}
+      setFaceDisplay(canvas,fallback,"rendered");
+      if(renderStatus)renderStatus.textContent="Holographic face active · local 3D motion follows approximate browser voice timing.";
+    }
     if(!reduced.matches)frame=requestAnimationFrame(draw);
   }
   function wake(){
@@ -249,8 +265,7 @@ async function initialize(canvas,fallback,panel,renderStatus,containers) {
   document.addEventListener("visibilitychange",wake);
   reduced.addEventListener("change",wake);
   window.addEventListener("resize",wake);
-  canvas.hidden=false;fallback.hidden=true;
-  if(renderStatus)renderStatus.textContent="Holographic face active · local 3D motion follows approximate browser voice timing.";
+  setFaceDisplay(canvas,fallback,"loading");
   observer.observe(canvas);
 }
 function lazyInitialize(canvasId,fallbackId,panelId,statusId,containerIds){
