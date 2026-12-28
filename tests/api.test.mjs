@@ -289,9 +289,8 @@ test("agent UI reveals dashboard only after an admin response and clears it on l
   const beforeRestore = calls.length;
   await pageEvents.pageshow({ persisted: true });
   assert.equal(element("dashboard").hidden, false);
-  assert.deepEqual(calls.slice(beforeRestore), ["/api/v1/auth/me", "/api/v1/admin/agent", "/api/v1/admin/avatar/status"]);
-  assert.equal(element("portrait-test").disabled, true);
-  assert.equal(element("portrait-reply").disabled, true);
+  assert.deepEqual(calls.slice(beforeRestore), ["/api/v1/auth/me", "/api/v1/admin/agent"]);
+  assert.ok(!calls.some(function unusedRenderer(url){return url.endsWith("/avatar/status");}));
   assert.deepEqual(JSON.parse(tabStorage.get(sessionKey)), storedSession);
   assert.equal(element("applications-view").hidden, false);
   await element("logout-button").events.click();
@@ -786,3 +785,4 @@ test("recruiter JD is uploaded with multipart and invalid files never reach the 
   await api.sendContact(inquiry);
   assert.deepEqual(JSON.parse(calls[1].options.body), inquiry);
 });
+
