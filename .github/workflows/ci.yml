@@ -56,7 +56,9 @@ jobs:
             node --check "$file"
           done
       - name: Test frontend API client
-        run: node --test tests/api.test.mjs tests/voice.test.mjs tests/human-avatar.test.mjs
+        run: node --test tests/api.test.mjs tests/voice.test.mjs tests/human-avatar.test.mjs tests/cat.test.mjs
+      - name: Verify optimized cat model
+        run: node tools/optimize-cat.mjs frontend/assets/maine-coon-cat-rigged.glb "$RUNNER_TEMP/maine-coon-cat-optimized.glb"
   agent-browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
