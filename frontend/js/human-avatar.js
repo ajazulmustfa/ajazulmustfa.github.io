@@ -1,4 +1,4 @@
-// Self-contained WebGL2 renderer for the licensed Ally face (no external JS or GPU server).
+// Local WebGL2 holographic rendering of the attributed Ally geometry.
 
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const source = new URL("../assets/ally-head.bin.gz",import.meta.url);
@@ -29,13 +29,14 @@ uniform float uAspect;
 uniform vec2 uHead;
 out vec2 vUV;
 out vec3 vNormal;
+out vec3 vPosition;
 vec3 yaw(vec3 p,float a){float c=cos(a),s=sin(a);return vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z);}
 vec3 pitch(vec3 p,float a){float c=cos(a),s=sin(a);return vec3(p.x,c*p.y-s*p.z,s*p.y+c*p.z);}
 void main(){
   vec3 p=aPosition;
   ${shapeNames.map(function morph(name,i){return "p+=m"+name+"*uWeights["+i+"];";}).join("\n")}
   p=yaw(pitch(p,uHead.y),uHead.x);
-  vNormal=yaw(pitch(aNormal,uHead.y),uHead.x);vUV=aUV;
+  vNormal=yaw(pitch(aNormal,uHead.y),uHead.x);vUV=aUV;vPosition=p;
   float scale=1.34*max(1.0,0.95/uAspect);
   gl_Position=vec4(p.x/(scale*uAspect),p.y/scale,-p.z/3.0,1.0);
 }`;
@@ -43,13 +44,30 @@ const fragmentSource = `#version 300 es
 precision highp float;
 in vec2 vUV;
 in vec3 vNormal;
+in vec3 vPosition;
 uniform sampler2D uTexture;
+uniform vec3 uTint;
+uniform float uTime;
+uniform float uWire;
 out vec4 color;
 void main(){
+  // Texture is only a silhouette mask and monochrome detail; never draw skin colors.
   vec4 tex=texture(uTexture,vUV);
   if(tex.a<0.35)discard;
-  float light=0.94+0.06*max(dot(normalize(vNormal),normalize(vec3(-.4,.7,1.0))),0.0);
-  color=vec4(tex.rgb*light,1.0);
+  vec3 n=normalize(vNormal);
+  float rim=pow(1.0-clamp(abs(n.z),0.0,1.0),2.0);
+  float key=max(dot(n,normalize(vec3(-0.5,0.7,1.0))),0.0);
+  float detail=dot(tex.rgb,vec3(.2126,.7152,.0722));
+  float scan=exp(-pow((vPosition.y-(fract(uTime*.16)*2.8-1.4))*15.0,2.0));
+  float stripe=.5+.5*sin(vPosition.y*125.0);
+  vec3 tint=mix(uTint,vec3(.46,.28,1.0),smoothstep(.0,.9,vPosition.x)*.4);
+  if(uWire>.5){
+    color=vec4(tint*(.52+.28*rim+.45*scan),.32+.34*rim+.22*scan);
+  }else{
+    vec3 core=vec3(.016,.035,.07)+tint*(.10+.20*key)*(.38+.62*detail);
+    core+=tint*(.24*rim+.025*stripe+.32*scan);
+    color=vec4(core,.99);
+  }
 }`;
 
 function shader(gl,type,sourceCode) {
@@ -66,6 +84,18 @@ function program(gl) {
   gl.deleteShader(vs);gl.deleteShader(fs);
   if(!gl.getProgramParameter(p,gl.LINK_STATUS)) throw new Error("3D shader could not link.");
   return p;
+}
+export function meshEdges(indices) {
+  const pairs=new Set(),edges=[];
+  for(let i=0;i<indices.length;i+=3){
+    for(const [a,b] of [[indices[i],indices[i+1]],[indices[i+1],indices[i+2]],[indices[i+2],indices[i]]]){
+      if(a===b)continue;
+      const low=Math.min(a,b),high=Math.max(a,b),key=low*65536+high;
+      if(pairs.has(key))continue;
+      pairs.add(key);edges.push(low,high);
+    }
+  }
+  return new Uint16Array(edges);
 }
 function meshBuffer(gl,p,info) {
   const vao=gl.createVertexArray();
@@ -88,8 +118,11 @@ function meshBuffer(gl,p,info) {
   const index=gl.createBuffer();
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,index);
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,info.indices,gl.STATIC_DRAW);
+  const edges=meshEdges(info.indices),wire=gl.createBuffer();
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,wire);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,edges,gl.STATIC_DRAW);
   gl.bindVertexArray(null);
-  return {vao,count:info.indices.length};
+  return {vao,index,wire,count:info.indices.length,edgeCount:edges.length};
 }
 async function readModel() {
   const response=await fetch(source,{credentials:"same-origin",cache:"force-cache"});
@@ -135,7 +168,7 @@ export function decodeMesh(bytes) {
   return {vertices,morphs,indices};
 }
 export function motionAt(seconds,state,viseme,reduceMotion=false) {
-  const speaking=state==="speaking",listening=state==="listening";
+  const speaking=state==="speaking",listening=state==="listening",thinking=state==="thinking";
   const wave=speaking?(reduceMotion?.65:.25+.65*Math.pow((Math.sin(seconds*15)+1)/2,1.5)):0;
   const weights=new Float32Array(shapeNames.length);
   if(speaking){
@@ -148,56 +181,76 @@ export function motionAt(seconds,state,viseme,reduceMotion=false) {
   const blink=!reduceMotion&&blinkPhase<.18?Math.max(0,1-Math.abs(blinkPhase-.09)/.09):0;
   weights[6]=weights[7]=blink;
   weights[8]=speaking?0:.12;
-  return {weights,yaw:reduceMotion?0:Math.sin(seconds*.66)*(listening?.085:.055),
-    pitch:reduceMotion?0:Math.sin(seconds*.92)*(speaking?.022:.012)};
+  return {weights,yaw:reduceMotion?0:Math.sin(seconds*.66)*(listening?.15:thinking?.11:.105),
+    pitch:reduceMotion?0:Math.sin(seconds*.92)*(speaking?.042:thinking?.055:.026)};
 }
+export function hologramState(voice,busy) {
+  if(voice==="speaking"||voice==="listening")return voice;
+  return busy==="true"?"thinking":"idle";
+}
+const tints={idle:[.16,.83,1],listening:[.15,1,.76],thinking:[.67,.46,1],speaking:[.40,.91,1]};
+const labels={idle:"Standby",listening:"Listening",thinking:"Thinking",speaking:"Speaking"};
 function showFallback(canvas,fallback,renderStatus) {
   canvas.hidden=true;fallback.hidden=false;
-  if(renderStatus)renderStatus.textContent="3D rendering is unavailable on this browser. Voice controls still work.";
+  if(renderStatus)renderStatus.textContent="3D unavailable on this browser · voice still works.";
 }
 async function initialize(canvas,fallback,panel,renderStatus,containers) {
   if(!canvas || !fallback) return;
   const gl=canvas.getContext("webgl2",{alpha:true,antialias:true,premultipliedAlpha:false});
   function fallbackView(){showFallback(canvas,fallback,renderStatus);}
   if(!gl || typeof DecompressionStream==="undefined") {fallbackView();return;}
-  const data=await sharedModel();
+  const [data]=await Promise.all([sharedModel(),sharedTextureImage()]);
   const p=program(gl);
   const mesh=meshBuffer(gl,p,data);
   await loadTexture(gl);
-  const uniforms=Object.fromEntries(["uAspect","uHead","uWeights[0]","uTexture"].map(function location(name){return [name,gl.getUniformLocation(p,name)];}));
-  gl.useProgram(p);gl.uniform1i(uniforms.uTexture,0);gl.enable(gl.DEPTH_TEST);gl.clearColor(0,0,0,0);
-  let frame=0,visible=false,failed=false;
+  const uniforms=Object.fromEntries(["uAspect","uHead","uWeights[0]","uTexture","uTint","uTime","uWire"].map(function location(name){return [name,gl.getUniformLocation(p,name)];}));
+  gl.useProgram(p);gl.uniform1i(uniforms.uTexture,0);gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.clearColor(0,0,0,0);
+  let frame=0,visible=false,failed=false,lastDraw=-Infinity;
   function shouldDraw(){return visible&&!document.hidden&&containers.every(function shown(node){return !node.hidden;})&&!failed;}
   function draw(now) {
     frame=0;if(!shouldDraw())return;
+    // Cap work at 30fps and pause entirely in background/hidden sections.
+    if(!reduced.matches&&now-lastDraw<30){frame=requestAnimationFrame(draw);return;}
+    lastDraw=now;
     const bounds=canvas.getBoundingClientRect();
-    const ratio=Math.min(devicePixelRatio||1,1.5);
+    const ratio=Math.min(devicePixelRatio||1,1.5,860/Math.max(1,bounds.width,bounds.height));
     const w=Math.max(1,Math.round(bounds.width*ratio)),h=Math.max(1,Math.round(bounds.height*ratio));
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
     gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-    const m=motionAt(now/1000,panel?.dataset.voiceState,panel?.dataset.avatarViseme,reduced.matches);
+    const state=hologramState(panel?.dataset.voiceState,panel?.dataset.chatBusy);
+    const m=motionAt(now/1000,state,panel?.dataset.avatarViseme,reduced.matches);
+    gl.uniform3fv(uniforms.uTint,tints[state]);
+    gl.uniform1f(uniforms.uTime,reduced.matches?0:now/1000);
     gl.uniform1f(uniforms.uAspect,w/h);
     gl.uniform2f(uniforms.uHead,m.yaw,m.pitch);
     gl.uniform1fv(uniforms["uWeights[0]"],m.weights);
     gl.bindVertexArray(mesh.vao);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,mesh.index);
+    gl.uniform1f(uniforms.uWire,0);
+    gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1,1);
     gl.drawElements(gl.TRIANGLES,mesh.count,gl.UNSIGNED_SHORT,0);
-    gl.bindVertexArray(null);
-    if(!reduced.matches||panel?.dataset.voiceState==="speaking")frame=requestAnimationFrame(draw);
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.depthMask(false);gl.uniform1f(uniforms.uWire,1);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,mesh.wire);
+    gl.drawElements(gl.LINES,mesh.edgeCount,gl.UNSIGNED_SHORT,0);
+    gl.depthMask(true);gl.bindVertexArray(null);
+    canvas.dataset.rendered="true";
+    if(!reduced.matches)frame=requestAnimationFrame(draw);
   }
   function wake(){
-    if(shouldDraw()&&!frame)frame=requestAnimationFrame(draw);
+    if(shouldDraw()&&!frame){lastDraw=-Infinity;frame=requestAnimationFrame(draw);}
     else if(!shouldDraw()&&frame){cancelAnimationFrame(frame);frame=0;}
   }
   canvas.addEventListener("webglcontextlost",function contextLost(event){event.preventDefault();failed=true;wake();fallbackView();});
   const observer=new IntersectionObserver(function onIntersection(entries){visible=entries[0].isIntersecting;wake();});
   const mutations=new MutationObserver(wake);
-  if(panel)mutations.observe(panel,{attributes:true,attributeFilter:["data-voice-state","data-avatar-viseme"]});
+  if(panel)mutations.observe(panel,{attributes:true,attributeFilter:["data-voice-state","data-avatar-viseme","data-chat-busy"]});
   for(const node of containers)mutations.observe(node,{attributes:true,attributeFilter:["hidden"]});
   document.addEventListener("visibilitychange",wake);
   reduced.addEventListener("change",wake);
   window.addEventListener("resize",wake);
   canvas.hidden=false;fallback.hidden=true;
-  if(renderStatus)renderStatus.textContent="Ally 3D avatar active · facial animation follows approximate browser voice timing.";
+  if(renderStatus)renderStatus.textContent="Holographic face active · local 3D motion follows approximate browser voice timing.";
   observer.observe(canvas);
 }
 function lazyInitialize(canvasId,fallbackId,panelId,statusId,containerIds){
@@ -215,5 +268,19 @@ function lazyInitialize(canvasId,fallbackId,panelId,statusId,containerIds){
   for(const node of containers)observer.observe(node,{attributes:true,attributeFilter:["hidden"]});
   start();
 }
+function updateHoloState(){
+  const panel=document.getElementById("voice-console"),status=document.getElementById("holo-state");
+  if(!panel||!status)return;
+  const state=hologramState(panel.dataset.voiceState,panel.dataset.chatBusy);
+  panel.dataset.holoState=state;
+  // Text node retains the decorative indicator; no markup or user content is injected.
+  status.lastChild.textContent=" "+labels[state];
+}
+const statePanel=document.getElementById("voice-console");
+if(statePanel){
+  new MutationObserver(updateHoloState).observe(statePanel,{attributes:true,attributeFilter:["data-voice-state","data-chat-busy"]});
+  updateHoloState();
+}
 lazyInitialize("login-human-avatar","login-avatar-fallback",null,null,["login-panel"]);
 lazyInitialize("human-avatar","avatar-fallback","voice-console","avatar-render-status",["dashboard","agent-view"]);
+

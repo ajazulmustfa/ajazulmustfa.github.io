@@ -15,6 +15,7 @@ let resume = "";
 let messages = [];
 let releaseIdentity = null;
 let identityGate = null;
+let chatGate = null;
 const advancedJob = { ...sample, id: 11, provider:"ashby", date:sample.publishedAt,dateKind:"published or republished" };
 const careerState = {sources:[],runs:[],jobs:[],applications:[],aiAvailable:true,chatDiscoveryAvailable:true,pdfAvailable:false,workerEnabled:true,
   tracking:{enabled:false,configured:true,lastScan:null,result:"never",replies:[]},
@@ -111,7 +112,6 @@ async function mockAPI(route) {
     if(identityGate)await identityGate;
     json = { email: "admin@example.test", role: "admin" };
   }
-  else if (path.endsWith("/avatar/status")) json = {configured:false};
   else if (path.endsWith("/agent")) {
     json = { phase, automation: "disabled", modules: [
       { name: "Job finder", status: "available" },
@@ -120,6 +120,7 @@ async function mockAPI(route) {
       { name: "Application automation", status: "planned" },
     ] };
   } else if (path.includes("/career/")) {
+    if(chatGate&&path.endsWith("/messages")&&route.request().method()==="POST")await chatGate;
     json = mockCareer(route,path);
   } else if (path.endsWith("/jobs")) {
     json = { jobs: [sample], warnings: [], boards: 1, successful: 1 };
@@ -156,11 +157,10 @@ function noHorizontalOverflow() {
 }
 
 async function testLoginDesign(page) {
-  const portrait = page.locator("#login-panel .login-avatar");
-  const animated = page.locator("#login-idle");
-  await page.waitForFunction(function portraitLoaded(){return document.getElementById("login-avatar-fallback").naturalWidth>0;});
-  assert.equal(await portrait.isVisible() || await animated.isVisible(),true);
-  assert.equal(await portrait.evaluate(function loaded(node) { return node.complete && node.naturalWidth > 0; }),true);
+  const canvas = page.locator("#login-human-avatar");
+  const fallback = page.locator("#login-avatar-fallback");
+  assert.equal(await canvas.isVisible() || await fallback.isVisible(),true);
+  assert.equal(await page.locator('img[src*="id7m-real-portrait"],video[src*="id7m-idle"]').count(),0);
   assert.equal(await page.evaluate(noHorizontalOverflow),true);
   for(const viewport of [{width:1440,height:900},{width:1280,height:720}]){
     await page.setViewportSize(viewport);
@@ -173,7 +173,7 @@ async function testLoginDesign(page) {
   await page.screenshot({path:"agent-previews/login-desktop.png",fullPage:true});
   await page.setViewportSize({width:390,height:844});
   assert.equal(await page.evaluate(noHorizontalOverflow),true);
-  assert.equal(await portrait.isVisible() || await animated.isVisible(),true);
+  assert.equal(await canvas.isVisible() || await fallback.isVisible(),true);
   assert.equal(await page.locator("#login-button").isVisible(),true);
   await page.screenshot({path:"agent-previews/login-mobile.png",fullPage:true});
   await page.setViewportSize({width:1440,height:1000});
@@ -200,19 +200,24 @@ function installVoiceMocks() {
 async function testVoiceConsole(page) {
   await page.waitForFunction(function avatarLoaded() {
     const status=document.getElementById("avatar-render-status").textContent;
-    return status.includes("unavailable");
+    return status.includes("active")||status.includes("unavailable");
   });
-  const canvas=page.locator("#agent-idle");
+  const canvas=page.locator("#human-avatar");
   const fallback=page.locator("#avatar-fallback");
   assert.equal(await canvas.isVisible() || await fallback.isVisible(),true);
-  assert.equal(await page.locator("#portrait-test").isDisabled(),true);
+  if(await canvas.isVisible()) {
+    await page.waitForFunction(function frameRendered(){return document.getElementById("human-avatar").dataset.rendered==="true";});
+  }
+  assert.equal(await page.locator("#portrait-test").count(),0);
   await page.locator("#voice-test").click();
   assert.equal(await page.locator("#voice-console").getAttribute("data-voice-state"),"speaking");
+  await page.locator("#holo-state").filter({hasText:"Speaking"}).waitFor();
   assert.equal(await page.evaluate(function locale(){return window.mockUtterance.lang;}),"hi-IN");
   await page.locator("#voice-read").click();
   assert.equal(await page.locator("#voice-console").getAttribute("data-voice-state"),"idle");
   await page.locator("#voice-mic").click();
   assert.equal(await page.locator("#voice-console").getAttribute("data-voice-state"),"listening");
+  await page.locator("#holo-state").filter({hasText:"Listening"}).waitFor();
   await page.emulateMedia({reducedMotion:"reduce"});
   assert.equal(await page.locator(".voice-wave i").first().evaluate(function animation(node){return getComputedStyle(node).animationName;}),"none");
   await page.emulateMedia({reducedMotion:"no-preference"});
@@ -249,7 +254,7 @@ async function testDashboard(page) {
   await page.locator("#password").fill("test-only");
   await page.locator("#login-button").click();
   await page.locator("#dashboard").waitFor({ state: "visible" });
-  assert.equal(await page.locator(".agent-mark.portrait-avatar").isVisible(), true);
+  assert.equal(await page.locator(".agent-mark.holo-icon").isVisible(), true);
   await page.getByText("Saved jobs loaded: 0.").waitFor();
   await testVoiceConsole(page);
   await page.locator("#nav-applications").click();
@@ -282,7 +287,7 @@ async function testDashboard(page) {
   for(const viewport of [{width:1440,height:900},{width:1280,height:720}]){
     await page.setViewportSize(viewport);
     assert.equal(await page.evaluate(function fits(){return document.documentElement.scrollHeight<=innerHeight+2;}),true);
-    assert.equal(await page.locator("#agent-idle").isVisible() || await page.locator("#avatar-fallback").isVisible(),true);
+    assert.equal(await page.locator("#human-avatar").isVisible() || await page.locator("#avatar-fallback").isVisible(),true);
   }
   await page.setViewportSize({width:1440,height:1000});
   await page.screenshot({ path: "agent-previews/desktop.png", fullPage: true });
@@ -443,8 +448,16 @@ async function testCareerV1(page) {
   assert.equal(await page.locator("#agent-prompt").inputValue(),"Review opportunity 11");
   await page.locator("#voice-auto").check();
   await page.locator("#resume-consent").check();
-  await page.locator("#chat-send").click();
+  let releaseChat;
+  chatGate=new Promise(function holdChat(resolve){releaseChat=resolve;});
+  try {
+    await page.locator("#chat-send").click();
+    await page.locator("#holo-state").filter({hasText:"Thinking"}).waitFor();
+  } finally {
+    releaseChat();chatGate=null;
+  }
   await page.getByText("Mock provider response for browser test.").waitFor();
+  await page.locator("#holo-state").filter({hasText:"Speaking"}).waitFor();
   assert.equal(await page.evaluate(function reply(){return window.mockUtterance.text;}),"Mock provider response for browser test.");
   await page.locator("#voice-read").click();
   await page.locator("#agent-prompt").fill("Find Go jobs now");
@@ -494,6 +507,7 @@ function fail(error) {
 }
 
 run().catch(fail);
+
 
 
 

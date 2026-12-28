@@ -2,7 +2,6 @@ import * as api from "./agent-api.js";
 import { openJobFinder, clearJobFinder } from "./jobs.js";
 import { openCareer, clearCareer } from "./career.js";
 import { stopVoice } from "./voice.js";
-import { openPortrait, closePortrait, stopPortrait } from "./portrait.js";
 
 const loginPanel = document.getElementById("login-panel");
 const dashboardPanel = document.getElementById("dashboard");
@@ -35,7 +34,7 @@ const sections = [
 ];
 
 function showSection(view, focusHeading = true) {
-  if (view !== "agent-view") {stopVoice();stopPortrait();}
+  if (view !== "agent-view") {stopVoice();}
   for (const section of sections) {
     const active = section.view === view;
     document.getElementById(section.view).hidden = !active;
@@ -159,7 +158,6 @@ function readStoredSession() {
 function clearSession(message, preserveStoredSession = false) {
   sessionVersion++;
   if (!preserveStoredSession) forgetStoredSession();
-  closePortrait();
   clearJobFinder();
   clearCareer();
   document.getElementById("nav-sources").hidden = true;
@@ -205,7 +203,6 @@ function renderDashboard(user, data) {
   recordActivity("Signed in securely.");
   const version = sessionVersion;
   function tokenProvider() { return getSessionToken(version); }
-  openPortrait(tokenProvider);
   if (data.phase >= 2) openJobFinder(tokenProvider, recordActivity);
   if (data.phase >= 3) {
     document.getElementById("nav-sources").hidden = false;
@@ -427,6 +424,7 @@ window.addEventListener("pagehide", leavePage);
 window.addEventListener("pageshow", restorePage);
 clearSession(api.agentAPIAvailable ? "" : "AI Agent unavailable until a secure backend API is configured.", true);
 restoreSession();
+
 
 
 
