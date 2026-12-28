@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/bcrypt"
 
 	"portfolio/models"
@@ -40,6 +42,10 @@ type AuthService struct {
 	email        string
 	passwordHash []byte
 	signingKey   []byte
+	accounts *accountStore
+	mail accountMailer
+	workspaces *workspaceManager
+	resetGate chan struct{}
 
 	mu      sync.Mutex
 	revoked map[string]time.Time
@@ -77,36 +83,83 @@ func NewAuthService(email, passwordHash, secret string) (*AuthService, error) {
 		signingKey:   key,
 		revoked:      make(map[string]time.Time),
 		tabSessions: make(map[string]tabSession),
+		resetGate: make(chan struct{}, 2),
 	}, nil
 }
 
-func (s *AuthService) validateCredentials(request models.LoginRequest) error {
-	if s == nil {
-		return ErrAuthUnavailable
+// Bind the persisted account store only after migrations succeed. With a
+// configured database, do not fall back to the old environment password.
+func authWithAccounts(pool *pgxpool.Pool) (*AuthService, error) {
+	s, err := AuthFromEnv()
+	if err != nil {
+		return nil, err
 	}
+	if pool == nil {
+		if os.Getenv("DATABASE_URL") != "" {
+			return nil, ErrAuthUnavailable
+		}
+		return s, nil
+	}
+	s.accounts = &accountStore{pool: pool}
+	s.mail = sendAccountEmail
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err = s.accounts.bootstrap(ctx, s.email, string(s.passwordHash)); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
 
+func (s *AuthService) accountIdentity(email string) (account, error) {
+	if s.accounts == nil {
+		if email != s.email {
+			return account{}, ErrInvalidCredentials
+		}
+		return account{Email: s.email, Hash: string(s.passwordHash), Status: "active", Owner: true}, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	a, err := s.accounts.byEmail(ctx, email)
+	if err != nil || a.Status != "active" {
+		return account{}, ErrInvalidCredentials
+	}
+	return a, nil
+}
+
+func (s *AuthService) validateCredentials(request models.LoginRequest) (account, error) {
+	if s == nil {
+		return account{}, ErrAuthUnavailable
+	}
 	email := strings.ToLower(strings.TrimSpace(request.Email))
 	if request.Password == "" || len(request.Password) > 72 {
-		return ErrInvalidCredentials
+		return account{}, ErrInvalidCredentials
 	}
-
-	// Verify the password even when the email is wrong.
-	err := bcrypt.CompareHashAndPassword(s.passwordHash, []byte(request.Password))
-	if err != nil || email != s.email {
-		return ErrInvalidCredentials
+	a, lookupErr := s.accountIdentity(email)
+	hash := s.passwordHash
+	if lookupErr == nil {
+		hash = []byte(a.Hash)
 	}
-
-	return nil
+	// Verify a bcrypt hash even for an unknown or inactive account.
+	err := bcrypt.CompareHashAndPassword(hash, []byte(request.Password))
+	if err != nil || lookupErr != nil {
+		return account{}, ErrInvalidCredentials
+	}
+	return a, nil
 }
 
 func (s *AuthService) Login(request models.LoginRequest) (models.TokenResponse, error) {
-	if err := s.validateCredentials(request); err != nil {
+	a, err := s.validateCredentials(request)
+	if err != nil {
 		return models.TokenResponse{}, err
 	}
-	return s.createAccessToken("", time.Time{})
+	// The separately configured Basic client credentials belong to the owner.
+	if !a.Owner {
+		return models.TokenResponse{}, ErrInvalidCredentials
+	}
+	return s.createAccessToken(a, "", time.Time{})
 }
 
-func (s *AuthService) createAccessToken(sessionID string, sessionExpiry time.Time) (models.TokenResponse, error) {
+func (s *AuthService) createAccessToken(a account, sessionID string, sessionExpiry time.Time) (models.TokenResponse, error) {
 	id := make([]byte, 16)
 	if _, err := rand.Read(id); err != nil {
 		return models.TokenResponse{}, err
@@ -122,10 +175,11 @@ func (s *AuthService) createAccessToken(sessionID string, sessionExpiry time.Tim
 	}
 	claims := models.Claims{
 		SessionID: sessionID,
+		AccountVersion: a.Version,
 		Role: "admin",
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer:    tokenIssuer,
-			Subject:   s.email,
+			Subject:   a.Email,
 			Audience:  jwt.ClaimStrings{tokenAudience},
 			ExpiresAt: jwt.NewNumericDate(expires),
 			NotBefore: jwt.NewNumericDate(now),
@@ -165,15 +219,20 @@ func (s *AuthService) Verify(rawToken string) (*models.Claims, error) {
 		jwt.WithIssuedAt(),
 	)
 
-	if err != nil || !token.Valid || claims.Subject != s.email || claims.ID == "" || claims.IssuedAt == nil || claims.Role == "" {
+	if err != nil || !token.Valid  || claims.ID == "" || claims.IssuedAt == nil || claims.Role == "" {
 		return nil, ErrInvalidToken
 	}
 
+	a, err := s.accountIdentity(claims.Subject)
+	if err != nil || a.Version != claims.AccountVersion {
+		return nil, ErrInvalidToken
+	}
+	claims.Owner, claims.Workspace = a.Owner, a.Workspace
 	s.mu.Lock()
 	expiry, revoked := s.revoked[claims.ID]
 	session, tabExists := s.tabSessions[claims.SessionID]
 	s.mu.Unlock()
-	if claims.SessionID != "" && (!tabExists || !time.Now().Before(session.expires)) {
+	if claims.SessionID != "" && (!tabExists || !time.Now().Before(session.expires) || session.email != a.Email || session.version != a.Version) {
 		return nil, ErrInvalidToken
 	}
 	if revoked && time.Now().Before(expiry) {
@@ -351,6 +410,7 @@ func (s *AuthService) Me(c *gin.Context) {
 	c.JSON(http.StatusOK, models.AuthUser{
 		Email: claims.Subject,
 		Role:  claims.Role,
+		Owner: claims.Owner,
 	})
 }
 
@@ -367,12 +427,15 @@ func (s *AuthService) LogoutHandler(c *gin.Context) {
 type tabSession struct {
 	hash [32]byte
 	expires time.Time
+	email string
+	version int64
 }
 
 // New tab sessions use an independently generated, server-tracked renewal secret.
 // Only its hash is stored on the server. Access JWTs remain short-lived.
 func (s *AuthService) TabLogin(request models.LoginRequest) (models.TokenResponse, error) {
-	if err := s.validateCredentials(request); err != nil {
+	a, err := s.validateCredentials(request)
+	if err != nil {
 		return models.TokenResponse{}, err
 	}
 	idBytes, secret := make([]byte, 16), make([]byte, 32)
@@ -384,15 +447,22 @@ func (s *AuthService) TabLogin(request models.LoginRequest) (models.TokenRespons
 	expiry := now.Add(tabLifetime)
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	activeForAccount := 0
 	for key, session := range s.tabSessions {
-		if !now.Before(session.expires) { delete(s.tabSessions, key) }
+		if !now.Before(session.expires) || (session.email == a.Email && session.version != a.Version) {
+			delete(s.tabSessions, key)
+			continue
+		}
+		if session.email == a.Email {
+			activeForAccount++
+		}
 	}
-	if len(s.tabSessions) >= maxTabSessions {
+	if len(s.tabSessions) >= maxTabSessions || (!a.Owner && activeForAccount >= 5) {
 		return models.TokenResponse{}, ErrAuthUnavailable
 	}
-	response, err := s.createAccessToken(id, expiry)
+	response, err := s.createAccessToken(a, id, expiry)
 	if err != nil { return models.TokenResponse{}, err }
-	s.tabSessions[id] = tabSession{hash: sha256.Sum256([]byte(renewal)), expires: expiry}
+	s.tabSessions[id] = tabSession{hash: sha256.Sum256([]byte(renewal)), expires: expiry, email: a.Email, version: a.Version}
 	response.RefreshToken = renewal
 	response.SessionExpiresIn = int64(tabLifetime.Seconds())
 	return response, nil
@@ -416,7 +486,12 @@ func (s *AuthService) RefreshTab(renewal string) (models.TokenResponse, error) {
 	defer s.mu.Unlock()
 	id, session, ok := s.findTabSessionLocked(renewal)
 	if !ok { return models.TokenResponse{}, ErrInvalidToken }
-	return s.createAccessToken(id, session.expires)
+	a, err := s.accountIdentity(session.email)
+	if err != nil || a.Version != session.version {
+		delete(s.tabSessions, id)
+		return models.TokenResponse{}, ErrInvalidToken
+	}
+	return s.createAccessToken(a, id, session.expires)
 }
 
 func (s *AuthService) EndTab(renewal string) error {

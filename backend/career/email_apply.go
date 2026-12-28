@@ -108,6 +108,10 @@ func permittedEmail(job Job, allow map[string]string) (Source, string, bool) {
 }
 
 func (s *Service) EmailApplyStatus(ctx context.Context) (EmailApplyStatus, error) {
+	if s.isolated {
+		out := EmailApplyStatus{Configured: false}
+		return out, nil
+	}
 	out := EmailApplyStatus{Configured: emailSenderFromEnv().configured()}
 	err := s.pool.QueryRow(ctx, `SELECT enabled,daily_limit,recipients,octet_length(resume_pdf)>0,
 		(SELECT count(*) FROM career_email_apply_attempts WHERE created_at>now()-interval '24 hours'),
@@ -274,6 +278,9 @@ func (s *Service) liveEmailJob(ctx context.Context, candidate emailCandidate) (J
 }
 
 func (s *Service) emailApplyStep(ctx context.Context) error {
+	if s.isolated {
+		return nil
+	}
 	sender := emailSenderFromEnv()
 	if !s.WorkerEnabled() || !sender.configured() {
 		return nil
@@ -460,4 +467,28 @@ func sendApplicationEmail(ctx context.Context, sender emailSender, recipient str
 		return ErrUnavailable
 	}
 	return nil
+}
+
+// Account notifications may reuse the existing SMTP transport only when the
+// owner explicitly selects ACCOUNT_MAIL_PROVIDER=gmail. This is not a tenant
+// application-sending capability, and no raw SMTP credentials leave the server.
+func AccountMailGmailConfigured() bool {
+	return emailSenderFromEnv().configured()
+}
+
+func SendAccountNotification(ctx context.Context, recipient, subject, body string) error {
+	sender := emailSenderFromEnv()
+	if !sender.configured() || !simpleEmail(recipient) || strings.ContainsAny(subject, "\r\n\x00") {
+		return ErrInvalid
+	}
+	var message bytes.Buffer
+	fmt.Fprintf(&message, "From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n", sender.address, recipient, mime.QEncoding.Encode("UTF-8", subject), time.Now().Format(time.RFC1123Z))
+	writer := quotedprintable.NewWriter(&message)
+	if _, err := writer.Write([]byte(body)); err != nil {
+		return err
+	}
+	if err := writer.Close(); err != nil {
+		return err
+	}
+	return sendApplicationEmail(ctx, sender, recipient, message.Bytes())
 }

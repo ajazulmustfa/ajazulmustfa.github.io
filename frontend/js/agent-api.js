@@ -42,6 +42,12 @@ async function request(path, method, token, body, raw = false, options = {}) {
       429: "Too many login attempts. Try again in a minute.",
       503: "Admin login is not configured.",
     };
+    if (["/auth/forgot-password","/auth/reset-password","/auth/register","/auth/registrations","/auth/registrations/decision"].includes(path)) {
+      const accountMessages = {400:"Invalid details or expired link. Request a fresh link and use a password of 12–72 bytes.",401:"Your session expired. Sign in again.",403:"Owner access required.",409:"Account status, limit or cooldown prevents this action.",429:"Too many requests. Try again in a minute.",502:"Account saved, but activation email could not be sent. Check the server sender configuration and retry.",503:"Account management is unavailable."};
+      const error = new Error(accountMessages[response.status] || "Account request failed.");
+      error.status = response.status;
+      throw error;
+    }
     if (path.startsWith("/admin/jobs")) {
       if (response.status === 503) throw new Error(path.startsWith("/admin/jobs?") ? "Legacy Ashby JOB_BOARDS are not configured. Use employer discovery in Opportunities." : "Saved jobs are not configured on the backend.");
       if (response.status === 400) throw new Error("Invalid job or filters.");
@@ -144,4 +150,24 @@ export function renderAvatar(token,text,language,signal) {
 
 export function emailResumePDF(token,file) {
   return request("/admin/career/email-apply/resume","POST",token,file,true);
+}
+
+export function forgotPassword(email) {
+  return request("/auth/forgot-password","POST","",{email});
+}
+
+export function resetPassword(token,password) {
+  return request("/auth/reset-password","POST","",{token,password});
+}
+
+export function registerAccount(name,email) {
+  return request("/auth/register","POST","",{name,email});
+}
+
+export function registrations(token) {
+  return request("/auth/registrations","GET",token);
+}
+
+export function decideRegistration(token,id,action) {
+  return request("/auth/registrations/decision","POST",token,{id,action});
 }

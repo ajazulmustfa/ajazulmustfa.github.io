@@ -148,6 +148,7 @@ class AgentElement {
   focus() {}
   reset() {}
   pause() { this.paused = true; }
+  querySelector() { return new AgentElement(); }
 }
 
 test("agent UI reveals dashboard only after an admin response and clears it on logout", async function testAgentDashboard() {
@@ -167,6 +168,7 @@ test("agent UI reveals dashboard only after an admin response and clears it on l
     hidden: false,
     getElementById: element,
     createElement() { return new AgentElement(); },
+    querySelectorAll() { return []; },
     addEventListener(name, handler) {
       const previous = documentEvents[name];
       documentEvents[name] = previous
@@ -798,4 +800,30 @@ test("ID7M loads only original procedural robot artwork", async function testOri
   for (const path of ["js/human-avatar.js","assets/ally-head.bin.gz","assets/ally-preview.webp","assets/ally-texture.webp","agent/credits.html"]) {
     await assert.rejects(access(new URL("../frontend/"+path,import.meta.url)),{code:"ENOENT"});
   }
+});
+
+test("account registration and recovery submit no browser credentials or secrets in URLs; owner decisions use Bearer only", async function testAccountAPI() {
+  globalThis.window = {PORTFOLIO_API_BASE:"https://api.example.com",location:{protocol:"https:"}};
+  const calls = [];
+  globalThis.fetch = async function mockAccountRequest(url,options) {
+    calls.push({url,options});
+    return Response.json({status:"success"});
+  };
+  const api = await import("../frontend/js/agent-api.js?account");
+  await api.forgotPassword("owner@example.test");
+  await api.registerAccount("New admin","new@example.test");
+  await api.resetPassword("test-token","test-only-password");
+  await api.registrations("owner-token");
+  await api.decideRegistration("owner-token",42,"approve");
+  assert.deepEqual(calls.map(function path(call){return new URL(call.url).pathname;}),["/auth/forgot-password","/auth/register","/auth/reset-password","/auth/registrations","/auth/registrations/decision"]);
+  for(const call of calls.slice(0,3)) {
+    assert.equal(call.options.headers.Authorization,undefined);
+    assert.equal(call.options.cache,"no-store");
+    assert.equal(call.options.credentials,"omit");
+  }
+  assert.deepEqual(JSON.parse(calls[1].options.body),{name:"New admin",email:"new@example.test"});
+  assert.deepEqual(JSON.parse(calls[2].options.body),{token:"test-token",password:"test-only-password"});
+  assert.equal(calls[3].options.headers.Authorization,"Bearer owner-token");
+  assert.equal(calls[4].options.headers.Authorization,"Bearer owner-token");
+  assert.deepEqual(JSON.parse(calls[4].options.body),{id:42,action:"approve"});
 });

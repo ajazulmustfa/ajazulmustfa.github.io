@@ -10,6 +10,8 @@ const sample = {
   applyUrl: "https://jobs.ashbyhq.com/example/12345678-abcd-1234-9876-123456789abc/application",
 };
 let saved = [];
+let approvedRegistrations = [];
+let isOwner = true;
 let phase = 2;
 let resume = "";
 let messages = [];
@@ -103,16 +105,33 @@ function mockCareer(route,path) {
 
 async function mockAPI(route) {
   const path = new URL(route.request().url()).pathname;
-  if (!path.endsWith("/login")) {
+  if (!path.endsWith("/login") && !["/auth/forgot-password","/auth/register","/auth/reset-password"].some(function matches(suffix){return path.endsWith(suffix);})) {
     assert.equal(route.request().headers().authorization, "Bearer test-token");
   }
   let json;
   if (path.endsWith("/login")) json = { access_token: "test-token", expires_in: 900 };
   else if (path.endsWith("/me")) {
     if(identityGate)await identityGate;
-    json = { email: "admin@example.test", role: "admin" };
+    json = { email: "admin@example.test", role: "admin", owner: isOwner };
   }
-  else if (path.endsWith("/agent")) {
+  else if (path.endsWith("/auth/forgot-password")) {
+    assert.equal(route.request().postDataJSON().email,"admin@example.test");
+    json={status:"accepted"};
+  } else if(path.endsWith("/auth/register")) {
+    const body=route.request().postDataJSON();
+    assert.deepEqual(body,{name:"New Administrator",email:"new@example.test"});
+    approvedRegistrations=[{id:42,name:body.name,email:body.email,status:"pending"}];
+    json={status:"accepted"};
+  } else if(path.endsWith("/auth/reset-password")) {
+    assert.deepEqual(route.request().postDataJSON(),{token:"A".repeat(43),password:"test-new-password"});
+    json={status:"success"};
+  } else if(path.endsWith("/auth/registrations/decision")) {
+    assert.deepEqual(route.request().postDataJSON(),{id:42,action:"approve"});
+    approvedRegistrations[0].status="approved";
+    json={status:"success",account:approvedRegistrations[0]};
+  } else if(path.endsWith("/auth/registrations")) {
+    json={accounts:approvedRegistrations,mailConfigured:true};
+  } else if (path.endsWith("/agent")) {
     json = { phase, automation: "disabled", modules: [
       { name: "Job finder", status: "available" },
       { name: "Resume matching", status: "planned" },
@@ -548,6 +567,52 @@ async function testCareerV1(page) {
   assert.equal(await page.locator("#tracking-replies").textContent(),"");
 }
 
+async function testAccountManagement(page) {
+  await page.route(/\/(?:auth|admin)\//,mockAPI);
+  await page.goto("http://127.0.0.1:8765/agent/");
+  await page.locator("#login-button").waitFor();
+  await page.locator("#show-password").click();
+  assert.equal(await page.locator("#password").getAttribute("type"),"text");
+  await page.locator("#show-password").click();
+  await page.locator("#email").fill("admin@example.test");
+  await page.locator("#forgot-password-link").click();
+  assert.equal(await page.locator("#recovery-email").inputValue(),"admin@example.test");
+  await page.locator("#forgot-password-form button[type=submit]").click();
+  await page.getByText("If this email has an active account", {exact:false}).waitFor();
+  await page.locator("#return-login").click();
+  await page.locator("#register-account-link").click();
+  await page.locator("#registration-name").fill("New Administrator");
+  await page.locator("#registration-email").fill("new@example.test");
+  await page.locator("#register-account-form button[type=submit]").click();
+  await page.getByText("Request received.",{exact:false}).waitFor();
+  await page.goto("http://127.0.0.1:8765/agent/?recovery=1#reset="+"A".repeat(43));
+  await page.locator("#reset-password-form").waitFor();
+  assert.equal(new URL(page.url()).hash,"");
+  await page.locator("#new-password").fill("test-new-password");
+  await page.locator("#confirm-password").fill("test-new-password");
+  await page.locator("#reset-password-form button[type=submit]").click();
+  await page.getByText("Password saved.",{exact:false}).waitFor();
+  await page.locator("#email").fill("admin@example.test");
+  await page.locator("#password").fill("test-only");
+  await page.locator("#login-button").click();
+  await page.locator("#nav-registrations").waitFor();
+  await page.locator("#nav-registrations").click();
+  await page.getByText("New Administrator",{exact:true}).waitFor();
+  await page.getByRole("button",{name:"Approve",exact:true}).click();
+  await page.getByText("Awaiting activation",{exact:true}).waitFor();
+  await page.locator("#logout-button").click();
+  assert.equal(await page.locator("#registration-list").textContent(),"");
+  isOwner=false;
+  await page.locator("#email").fill("admin@example.test");
+  await page.locator("#password").fill("test-only");
+  await page.locator("#login-button").click();
+  await page.locator("#dashboard").waitFor();
+  assert.equal(await page.locator("#nav-registrations").isVisible(),false);
+  assert.equal(await page.locator("[data-owner-integration]").first().isVisible(),false);
+  await page.locator("#logout-button").click();
+  isOwner=true;
+}
+
 async function run() {
   const server = spawn("python3", ["-m", "http.server", "8765", "--bind", "127.0.0.1", "--directory", "frontend"], { stdio: "ignore" });
   let browser;
@@ -555,6 +620,9 @@ async function run() {
     await waitForServer();
     await mkdir("agent-previews", { recursive: true });
     browser = await chromium.launch(process.env.CHROMIUM_EXECUTABLE ? {executablePath:process.env.CHROMIUM_EXECUTABLE} : {});
+    const accounts = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await testAccountManagement(accounts);
+    await accounts.close();
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
     await testDashboard(page);
     const v1 = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
