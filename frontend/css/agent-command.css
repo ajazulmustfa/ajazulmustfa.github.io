@@ -272,3 +272,13 @@ input, select, textarea,.composer-field { background:#0b1928; border-color:#3048
   #agent-view .portrait-stage:has(.holo-canvas:not([hidden])){min-height:0;height:300px;}
 }
 @media(prefers-reduced-motion:reduce) {.holo-orbit::before {animation:none;}}
+
+/* The rendered projector is part of WebGL, not an independently positioned ellipse. */
+.holo-canvas[data-rendered="true"] {pointer-events:auto;cursor:grab;touch-action:pan-y;}
+.holo-canvas[data-dragging="true"] {cursor:grabbing;}
+.holo-canvas:focus-visible {outline:2px solid #9aeeff;outline-offset:-3px;}
+.mascot-stage:has(.holo-canvas[data-rendered="true"]) .holo-base,
+.portrait-stage:has(.holo-canvas[data-rendered="true"]) .holo-base {display:none;}
+.holo-rotate-hint {display:none;position:absolute;bottom:12px;left:50%;transform:translateX(-50%);z-index:2;white-space:nowrap;font-size:11px;letter-spacing:.03em;color:#a0cad9;pointer-events:none;}
+.mascot-stage:has(.holo-canvas[data-rendered="true"]) .holo-rotate-hint {display:block;}
+#agent-view .holo-canvas {height:calc(100% - 28px);}
