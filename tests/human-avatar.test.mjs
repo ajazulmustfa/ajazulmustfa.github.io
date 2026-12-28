@@ -50,3 +50,25 @@ test("holographic wireframe deduplicates shared and degenerate edges",async func
     assert.deepEqual(Array.from(meshEdges([0,1,2,2,1,3,3,3,3])),[0,1,1,2,0,2,1,3,2,3]);
   } finally {delete globalThis.document;delete globalThis.matchMedia;}
 });
+
+test("avatar keeps its fallback visible until first successful frame and restores on failure",async function testFaceDisplay(){
+  globalThis.document={getElementById(){return null;}};
+  globalThis.matchMedia=function matchMedia(){return {matches:false};};
+  try {
+    const {setFaceDisplay}=await import("../frontend/js/human-avatar.js");
+    const canvas={hidden:true,dataset:{}};
+    const fallback={hidden:false};
+    setFaceDisplay(canvas,fallback,"loading");
+    assert.equal(canvas.hidden,false);
+    assert.equal(fallback.hidden,false);
+    assert.equal(canvas.dataset.rendered,undefined);
+    setFaceDisplay(canvas,fallback,"rendered");
+    assert.equal(canvas.hidden,false);
+    assert.equal(canvas.dataset.rendered,"true");
+    assert.equal(fallback.hidden,true);
+    setFaceDisplay(canvas,fallback,"fallback");
+    assert.equal(canvas.hidden,true);
+    assert.equal(canvas.dataset.rendered,undefined);
+    assert.equal(fallback.hidden,false);
+  } finally {delete globalThis.document;delete globalThis.matchMedia;}
+});
