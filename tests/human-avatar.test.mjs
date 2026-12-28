@@ -11,6 +11,24 @@ test("Ally geometry includes real viseme and eye-blink morphs",async function te
     const raw=gunzipSync(await readFile(new URL("../frontend/assets/ally-head.bin.gz",import.meta.url)));
     const bytes=raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength);
     const mesh=avatar.decodeMesh(bytes);
+    // At the projector cut plane, every intersecting mesh edge must be
+    // inside the ring, even at the extrema of the subtle idle pitch.
+    const {height,radius}=avatar.projector;
+    for(const pitch of [-.055,0,.055]){
+      for(let i=0;i<mesh.indices.length;i+=3){
+        for(let j=0;j<3;j++){
+          const a=mesh.indices[i+j]*8,b=mesh.indices[i+(j+1)%3]*8;
+          const ax=mesh.vertices[a],ay=mesh.vertices[a+1],az=mesh.vertices[a+2];
+          const bx=mesh.vertices[b],by=mesh.vertices[b+1],bz=mesh.vertices[b+2];
+          const c=Math.cos(pitch),s=Math.sin(pitch);
+          const y1=c*ay-s*az,y2=c*by-s*bz;
+          if((y1<height)===(y2<height))continue;
+          const t=(height-y1)/(y2-y1);
+          const x=ax+(bx-ax)*t,z=(s*ay+c*az)+(s*(by-ay)+c*(bz-az))*t;
+          assert.ok(Math.hypot(x,z)<radius,"mesh crosses outside the projector");
+        }
+      }
+    }
     assert.ok(mesh.vertices.length/8>10000);
     assert.equal(mesh.vertices.length%8,0);
     assert.equal(mesh.indices.length%3,0);
@@ -65,10 +83,23 @@ test("avatar keeps its fallback visible until first successful frame and restore
     setFaceDisplay(canvas,fallback,"rendered");
     assert.equal(canvas.hidden,false);
     assert.equal(canvas.dataset.rendered,"true");
+    assert.equal(canvas.tabIndex,0);
     assert.equal(fallback.hidden,true);
     setFaceDisplay(canvas,fallback,"fallback");
     assert.equal(canvas.hidden,true);
+    assert.equal(canvas.tabIndex,-1);
     assert.equal(canvas.dataset.rendered,undefined);
     assert.equal(fallback.hidden,false);
   } finally {delete globalThis.document;delete globalThis.matchMedia;}
+});
+
+test("orbit wraps through a full revolution in both directions",async function testOrbit(){
+  const {orbitAngle}=await import("../frontend/js/human-avatar.js");
+  const full=2*Math.PI;
+  assert.ok(Math.abs(orbitAngle(0,100,400)-Math.PI/2)<1e-8);
+  assert.ok(Math.abs(orbitAngle(0,-100,400)-3*Math.PI/2)<1e-8);
+  assert.ok(orbitAngle(0,400,400)<1e-8);
+  assert.ok(orbitAngle(0,-800,400)<1e-8);
+  assert.ok(Math.abs(orbitAngle(Math.PI,100,400)-3*Math.PI/2)<1e-8);
+  assert.ok(orbitAngle(0,1,0)<full);
 });
