@@ -156,10 +156,23 @@ function noHorizontalOverflow() {
   return document.documentElement.scrollWidth <= innerWidth;
 }
 
+// Read both elements in one browser task, not two asynchronous visibility snapshots.
+async function waitForVisibleFace(page,canvasId,fallbackId) {
+  await page.waitForFunction(function faceVisible(ids){
+    const canvas=document.getElementById(ids.canvasId);
+    const fallback=document.getElementById(ids.fallbackId);
+    function visible(node){
+      if(!node||node.hidden)return false;
+      const rect=node.getBoundingClientRect();
+      const style=getComputedStyle(node);
+      return rect.width>0&&rect.height>0&&style.visibility==="visible"&&style.display!=="none";
+    }
+    return (canvas?.dataset.rendered==="true"&&visible(canvas))||visible(fallback);
+  },{canvasId,fallbackId},{timeout:10000});
+}
+
 async function testLoginDesign(page) {
-  const canvas = page.locator("#login-human-avatar");
-  const fallback = page.locator("#login-avatar-fallback");
-  assert.equal(await canvas.isVisible() || await fallback.isVisible(),true);
+  await waitForVisibleFace(page,"login-human-avatar","login-avatar-fallback");
   assert.equal(await page.locator('img[src*="id7m-real-portrait"],video[src*="id7m-idle"]').count(),0);
   assert.equal(await page.evaluate(noHorizontalOverflow),true);
   for(const viewport of [{width:1440,height:900},{width:1280,height:720}]){
@@ -173,7 +186,7 @@ async function testLoginDesign(page) {
   await page.screenshot({path:"agent-previews/login-desktop.png",fullPage:true});
   await page.setViewportSize({width:390,height:844});
   assert.equal(await page.evaluate(noHorizontalOverflow),true);
-  assert.equal(await canvas.isVisible() || await fallback.isVisible(),true);
+  await waitForVisibleFace(page,"login-human-avatar","login-avatar-fallback");
   assert.equal(await page.locator("#login-button").isVisible(),true);
   await page.screenshot({path:"agent-previews/login-mobile.png",fullPage:true});
   await page.setViewportSize({width:1440,height:1000});
@@ -202,12 +215,7 @@ async function testVoiceConsole(page) {
     const status=document.getElementById("avatar-render-status").textContent;
     return status.includes("active")||status.includes("unavailable");
   });
-  const canvas=page.locator("#human-avatar");
-  const fallback=page.locator("#avatar-fallback");
-  assert.equal(await canvas.isVisible() || await fallback.isVisible(),true);
-  if(await canvas.isVisible()) {
-    await page.waitForFunction(function frameRendered(){return document.getElementById("human-avatar").dataset.rendered==="true";});
-  }
+  await waitForVisibleFace(page,"human-avatar","avatar-fallback");
   assert.equal(await page.locator("#portrait-test").count(),0);
   await page.locator("#voice-test").click();
   assert.equal(await page.locator("#voice-console").getAttribute("data-voice-state"),"speaking");
@@ -287,7 +295,7 @@ async function testDashboard(page) {
   for(const viewport of [{width:1440,height:900},{width:1280,height:720}]){
     await page.setViewportSize(viewport);
     assert.equal(await page.evaluate(function fits(){return document.documentElement.scrollHeight<=innerHeight+2;}),true);
-    assert.equal(await page.locator("#human-avatar").isVisible() || await page.locator("#avatar-fallback").isVisible(),true);
+    await waitForVisibleFace(page,"human-avatar","avatar-fallback");
   }
   await page.setViewportSize({width:1440,height:1000});
   await page.screenshot({ path: "agent-previews/desktop.png", fullPage: true });
