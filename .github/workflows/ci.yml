@@ -61,17 +61,21 @@ jobs:
         run: node tools/optimize-cat.mjs frontend/assets/maine-coon-cat-rigged.glb "$RUNNER_TEMP/maine-coon-cat-optimized.glb"
   agent-browser:
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    # Checkout can be slow on a cold runner; retain a finite budget for the full job.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-node@v7.2.0
         with:
           node-version: '22'
       - name: Install browser test dependency
+        timeout-minutes: 8
         run: |
           npm install --no-save --no-package-lock playwright@1.57.0
-          npx playwright install --with-deps chromium
+          # The smoke test uses Chromium's default headless shell, not full Chromium.
+          npx playwright install --with-deps --only-shell chromium
       - name: Test agent dashboard in browser
+        timeout-minutes: 5
         run: node tests/agent-browser.cjs
       - name: Save desktop and mobile test previews
         if: always()
