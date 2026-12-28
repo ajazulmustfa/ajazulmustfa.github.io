@@ -280,3 +280,23 @@ input, select, textarea,.composer-field { background:#0b1928; border-color:#3048
 .holo-rotate-hint {display:none;position:absolute;bottom:12px;left:50%;transform:translateX(-50%);z-index:2;white-space:nowrap;font-size:11px;letter-spacing:.03em;color:#a0cad9;pointer-events:none;}
 .mascot-stage:has(.holo-canvas[data-rendered="true"]) .holo-rotate-hint {display:block;}
 #agent-view .holo-canvas {height:calc(100% - 28px);}
+
+/* Account recovery and user approval use the existing dark command-center theme. */
+.account-label-row {display:flex;align-items:center;justify-content:space-between;gap:10px;}
+.account-text-button {border:0;background:transparent;color:var(--accent);font-size:13px;line-height:1.5;font-weight:600;padding:2px 0;white-space:normal;}
+.account-text-button:hover {text-decoration:underline;}
+.account-password {position:relative;display:flex;align-items:center;}
+.account-password input {width:100%;padding-right:66px;}
+.account-password button {position:absolute;right:13px;}
+.account-register {display:block;margin:12px 0 0;}
+.account-request {padding:16px;border:1px solid var(--border);border-radius:12px;background:var(--surface-raised);overflow-wrap:anywhere;}
+.account-request-heading {display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;}
+.account-request .job-actions {margin-top:12px;}
+#registration-status {margin-bottom:12px;}
+@media(min-width:761px) and (max-height:820px) {
+  #login-panel .login-content {padding-block:14px;}
+  #login-panel .login-content > .brand {margin-bottom:12px;}
+  #login-panel .login-content h1 {font-size:clamp(28px,3vw,38px);}
+  #login-panel .login-content form {margin-top:14px;gap:8px;}
+  #login-panel .login-content .back {margin-top:14px;}
+}

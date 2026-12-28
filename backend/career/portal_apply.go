@@ -86,6 +86,9 @@ func permittedPortal(job Job, allow map[string]string) (Source, string, bool) {
 }
 
 func (s *Service) PortalApplyStatus(ctx context.Context) (PortalApplyStatus, error) {
+	if s.isolated {
+		return PortalApplyStatus{AuthorizedBoards: []string{}}, nil
+	}
 	out := PortalApplyStatus{AuthorizedBoards: []string{}}
 	for slug := range greenhouseKeys() {
 		out.AuthorizedBoards = append(out.AuthorizedBoards, slug)
@@ -271,6 +274,9 @@ func submitGreenhouseWithClient(ctx context.Context, client *http.Client, endpoi
 }
 
 func (s *Service) portalApplyStep(ctx context.Context) error {
+	if s.isolated {
+		return nil
+	}
 	if !s.WorkerEnabled() || len(greenhouseKeys()) == 0 {
 		return nil
 	}

@@ -62,6 +62,9 @@ func (c gmailTrackingConfig) configured() bool {
 }
 
 func (s *Service) TrackingStatus(ctx context.Context) (TrackingStatus, error) {
+	if s.isolated {
+		return TrackingStatus{Replies: []RecruiterReply{}, Result: "never"}, nil
+	}
 	out := TrackingStatus{Configured: trackingConfig().configured(), Replies: []RecruiterReply{}}
 	err := s.pool.QueryRow(ctx, "SELECT enabled,last_scan,result FROM career_tracking_settings WHERE id=1").Scan(&out.Enabled, &out.LastScan, &out.Result)
 	if err != nil {
@@ -312,6 +315,9 @@ func fetchRecruiterReplies(ctx context.Context, client *http.Client, token, addr
 }
 
 func (s *Service) trackingStep(ctx context.Context) error {
+	if s.isolated {
+		return nil
+	}
 	return s.trackReplies(ctx, trackingConfig(), &http.Client{Timeout: 8 * time.Second, CheckRedirect: rejectRedirect})
 }
 

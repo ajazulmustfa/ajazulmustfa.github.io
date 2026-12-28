@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"net/http"
 	"os"
 	"strings"
@@ -23,6 +24,10 @@ func newRouter(send handlers.SendContactFunc, pool *pgxpool.Pool) http.Handler {
 }
 
 func newRouterWithCareer(send handlers.SendContactFunc, pool *pgxpool.Pool, careerService *career.Service) http.Handler {
+	return newRouterWithWorkspaces(context.Background(), send, pool, careerService, false)
+}
+
+func newRouterWithWorkspaces(ctx context.Context, send handlers.SendContactFunc, pool *pgxpool.Pool, careerService *career.Service, restore bool) http.Handler {
 	router := gin.New()
 	router.Use(gin.Recovery())
 	router.Use(middleware.CORS(os.Getenv("CONTACT_ALLOWED_ORIGIN")))
@@ -30,7 +35,16 @@ func newRouterWithCareer(send handlers.SendContactFunc, pool *pgxpool.Pool, care
 	router.RedirectTrailingSlash = false
 	router.SetTrustedProxies(nil)
 
-	auth, _ := AuthFromEnv()
+	auth, _ := authWithAccounts(pool)
+	var workspaces *workspaceManager
+	if auth != nil && auth.accounts != nil {
+		workspaces = newWorkspaceManager(ctx, pool, auth)
+		auth.workspaces = workspaces
+		if restore {
+			go workspaces.restore()
+			go workspaces.shutdown()
+		}
+	}
 
 	api := router.Group("")
 	registerPublicRoutes(api, send)
@@ -47,7 +61,7 @@ func newRouterWithCareer(send handlers.SendContactFunc, pool *pgxpool.Pool, care
 	}
 	files := http.FileServer(http.Dir(frontendDir))
 
-	return &siteHandler{api: router, files: files}
+	return &siteHandler{api: router, files: files, workspaces: workspaces}
 }
 
 func registerPublicRoutes(api *gin.RouterGroup, send handlers.SendContactFunc) {
@@ -73,11 +87,17 @@ func registerAuthRoutes(api *gin.RouterGroup, auth *AuthService) {
 	routes.POST("/tab/logout", middleware.RateLimit(30), auth.EndTabHandler)
 	routes.GET("/me", auth.Authenticate, auth.Me)
 	routes.POST("/logout", auth.Authenticate, auth.LogoutHandler)
+	registerAccountRoutes(routes, auth)
 }
 
 func registerAdminRoutes(api *gin.RouterGroup, auth *AuthService, pool *pgxpool.Pool, careerService *career.Service) {
+	registerWorkspaceRoutes(api, auth, pool, careerService, "")
+}
+
+func registerWorkspaceRoutes(api *gin.RouterGroup, auth *AuthService, pool *pgxpool.Pool, careerService *career.Service, name string) {
 	admin := api.Group("/admin")
-	admin.Use(auth.Authenticate, auth.Authorize)
+	guard := workspaceGuard{name: name}
+	admin.Use(auth.Authenticate, auth.Authorize, guard.require)
 	admin.GET("/overview", handlers.AdminOverview)
 	admin.GET("/agent", handlers.CareerDashboard(careerService))
 
@@ -87,7 +107,9 @@ func registerAdminRoutes(api *gin.RouterGroup, auth *AuthService, pool *pgxpool.
 	admin.POST("/jobs/saved", jobs.Save)
 	admin.POST("/jobs/saved/remove", jobs.Remove)
 	handlers.RegisterCareer(admin, careerService)
-	registerAvatar(admin)
+	if name == "" {
+		registerAvatar(admin)
+	}
 }
 
 func routeNotFound(c *gin.Context) {
@@ -99,8 +121,9 @@ func methodNotAllowed(c *gin.Context) {
 }
 
 type siteHandler struct {
-	api   http.Handler
-	files http.Handler
+	api        http.Handler
+	files      http.Handler
+	workspaces *workspaceManager
 }
 
 // Old clients use the same router, middleware and rate-limit counters as
@@ -125,11 +148,11 @@ func (h *siteHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		r.URL.Path = strings.TrimPrefix(r.URL.Path, legacyAPIPrefix)
 		r.URL.RawPath = ""
 		r.RequestURI = r.URL.RequestURI()
-		h.api.ServeHTTP(w, r)
+		h.serveAPI(w, r)
 		return
 	}
 	if isAPIPath(r.URL.Path) {
-		h.api.ServeHTTP(w, r)
+		h.serveAPI(w, r)
 		return
 	}
 	h.files.ServeHTTP(w, r)

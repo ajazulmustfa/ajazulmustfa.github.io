@@ -21,11 +21,23 @@ type Service struct {
 	boardClient *http.Client
 	chatGate    chan struct{}
 	wake        chan struct{}
+	isolated    bool
 }
 
 func New(pool *pgxpool.Pool) *Service {
 	return &Service{pool: pool, ai: AIConfigFromEnv(), aiClient: &http.Client{Timeout: 12 * time.Second, CheckRedirect: rejectRedirect}, boardClient: discoveryClient(), chatGate: make(chan struct{}, 1), wake: make(chan struct{}, 1)}
 }
+
+// NewWorkspace reuses job/AI functionality without the owner's mailbox,
+// employer submission keys, or automatic sending permissions.
+func NewWorkspace(pool *pgxpool.Pool) *Service {
+	svc := New(pool)
+	svc.isolated = true
+	return svc
+}
+
+func (s *Service) OwnerIntegrations() bool { return !s.isolated }
+
 func (s *Service) wakeWorker() {
 	select {
 	case s.wake <- struct{}{}:

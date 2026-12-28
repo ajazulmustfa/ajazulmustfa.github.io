@@ -18,10 +18,14 @@ type TokenResponse struct {
 type Claims struct {
 	Role string `json:"role"`
 	SessionID string `json:"sid,omitempty"`
+	AccountVersion int64 `json:"av,omitempty"`
+	Workspace string `json:"-"`
+	Owner bool `json:"-"`
 	jwt.RegisteredClaims
 }
 
 type AuthUser struct {
 	Email string `json:"email"`
 	Role  string `json:"role"`
+	Owner bool `json:"owner"`
 }

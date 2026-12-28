@@ -37,7 +37,7 @@ func Run() {
 
 	server := &http.Server{
 		Addr:              ":" + port,
-		Handler:           newRouterWithCareer(services.SendContact, pool, careerService),
+		Handler:           newRouterWithWorkspaces(workerCtx, services.SendContact, pool, careerService, true),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      40 * time.Second,

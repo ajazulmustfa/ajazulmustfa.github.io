@@ -25,12 +25,12 @@ func RegisterCareer(admin *gin.RouterGroup, service *career.Service) {
 	routes.POST("/discovery", middleware.RateLimit(6), h.Discover)
 	routes.POST("/settings", h.Settings)
 	routes.POST("/preparation", middleware.RateLimit(6), h.PreparationSettings)
-	routes.POST("/tracking", middleware.RateLimit(6), h.TrackingSettings)
-	routes.POST("/tracking/clear", middleware.RateLimit(4), h.ClearTracking)
-	routes.POST("/portal-apply", middleware.RateLimit(6), h.PortalApplySettings)
-	routes.POST("/email-apply", middleware.RateLimit(6), h.EmailApplySettings)
-	routes.POST("/email-apply/resume", middleware.RateLimit(4), h.EmailResume)
-	routes.POST("/email-apply/resume/delete", middleware.RateLimit(4), h.DeleteEmailResume)
+	routes.POST("/tracking", h.requireOwnerIntegrations, middleware.RateLimit(6), h.TrackingSettings)
+	routes.POST("/tracking/clear", h.requireOwnerIntegrations, middleware.RateLimit(4), h.ClearTracking)
+	routes.POST("/portal-apply", h.requireOwnerIntegrations, middleware.RateLimit(6), h.PortalApplySettings)
+	routes.POST("/email-apply", h.requireOwnerIntegrations, middleware.RateLimit(6), h.EmailApplySettings)
+	routes.POST("/email-apply/resume", h.requireOwnerIntegrations, middleware.RateLimit(4), h.EmailResume)
+	routes.POST("/email-apply/resume/delete", h.requireOwnerIntegrations, middleware.RateLimit(4), h.DeleteEmailResume)
 	routes.GET("/resume", h.Resume)
 	routes.POST("/resume", h.SaveResume)
 	routes.POST("/resume/pdf", middleware.RateLimit(5), h.PDF)
@@ -44,6 +44,14 @@ func RegisterCareer(admin *gin.RouterGroup, service *career.Service) {
 	routes.GET("/applications/:id/draft", h.ApplicationDraft)
 	routes.POST("/applications/:id/draft", middleware.RateLimit(12), h.SaveApplicationDraft)
 	routes.POST("/applications/update", h.UpdateApplication)
+}
+
+func (h *CareerHandler) requireOwnerIntegrations(c *gin.Context) {
+	if !h.service.OwnerIntegrations() {
+		utils.Error(c, http.StatusForbidden, "Owner-only integration")
+		return
+	}
+	c.Next()
 }
 
 func (h *CareerHandler) requireDatabase(c *gin.Context) {

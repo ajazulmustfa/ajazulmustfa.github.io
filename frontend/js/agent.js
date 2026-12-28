@@ -2,6 +2,7 @@ import * as api from "./agent-api.js";
 import { openJobFinder, clearJobFinder } from "./jobs.js";
 import { openCareer, clearCareer } from "./career.js";
 import { stopVoice } from "./voice.js";
+import { initAccountUI, resetAccountUI, setAccountOwner, loadRegistrations } from "./account-ui.js";
 
 const loginPanel = document.getElementById("login-panel");
 const dashboardPanel = document.getElementById("dashboard");
@@ -31,6 +32,7 @@ const sections = [
   { view: "sources-view", nav: "nav-sources", heading: "sources-title" },
   { view: "resume-view", nav: "nav-resume", heading: "resume-title" },
   { view: "applications-view", nav: "nav-applications", heading: "applications-title" },
+  { view: "registrations-view", nav: "nav-registrations", heading: "registrations-title" },
 ];
 
 function showSection(view, focusHeading = true) {
@@ -43,6 +45,7 @@ function showSection(view, focusHeading = true) {
     else nav.removeAttribute("aria-current");
     if (active && focusHeading) document.getElementById(section.heading).focus();
   }
+  if (view === "registrations-view") loadRegistrations();
 }
 
 function navigateTo(view) {
@@ -160,6 +163,7 @@ function clearSession(message, preserveStoredSession = false) {
   if (!preserveStoredSession) forgetStoredSession();
   clearJobFinder();
   clearCareer();
+  resetAccountUI();
   document.getElementById("nav-sources").hidden = true;
   document.getElementById("nav-resume").hidden = true;
   accessToken = "";
@@ -209,8 +213,10 @@ function renderDashboard(user, data) {
     document.getElementById("nav-resume").hidden = false;
     openCareer(tokenProvider, navigateTo.bind(null,"agent-view"), navigateTo.bind(null,"sources-view"));
   }
+  const openUsers = setAccountOwner(user, tokenProvider);
   restoreView();
-  document.getElementById("dashboard-title").focus();
+  if (openUsers) navigateTo("registrations-view");
+  else document.getElementById("dashboard-title").focus();
   showStatus("");
 }
 
@@ -423,7 +429,8 @@ logoutButton.addEventListener("click", signOut);
 window.addEventListener("pagehide", leavePage);
 window.addEventListener("pageshow", restorePage);
 clearSession(api.agentAPIAvailable ? "" : "AI Agent unavailable until a secure backend API is configured.", true);
-restoreSession();
+if (initAccountUI()) forgetStoredSession();
+else restoreSession();
 
 
 
