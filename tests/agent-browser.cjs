@@ -171,8 +171,77 @@ async function waitForVisibleFace(page,canvasId,fallbackId) {
   },{canvasId,fallbackId},{timeout:10000});
 }
 
+// Check real drag input and the rendered orbit, including reduced-motion mode.
+async function testOrbitControls(page,canvasId) {
+  const supported=await page.evaluate(function webglAvailable(){
+    const gl=document.createElement("canvas").getContext("webgl2");
+    if(!gl)return false;
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    return typeof DecompressionStream!=="undefined";
+  });
+  if(!supported){
+    console.log("WebGL2 unavailable; existing visible fallback checks apply.");
+    return;
+  }
+  const canvas=page.locator("#"+canvasId);
+  await page.waitForFunction(function rendered(id){
+    return document.getElementById(id)?.dataset.rendered==="true";
+  },canvasId,{timeout:15000});
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await canvas.scrollIntoViewIfNeeded();
+  const bounds=await canvas.boundingBox();
+  const y=bounds.y+bounds.height*.5;
+  const left=bounds.x+bounds.width*.25,right=bounds.x+bounds.width*.75;
+  async function halfTurn(){
+    await page.mouse.move(left,y);
+    await page.mouse.down();
+    await page.mouse.move(right,y,{steps:8});
+    await page.mouse.up();
+  }
+  await canvas.focus();
+  await page.keyboard.press("Home");
+  await halfTurn();
+  await page.waitForFunction(function turned(id){
+    return Math.abs(Number(document.getElementById(id).dataset.orbitYaw)-Math.PI)<.08;
+  },canvasId);
+  await halfTurn();
+  await page.waitForFunction(function fullTurn(id){
+    const angle=Number(document.getElementById(id).dataset.orbitYaw);
+    return Math.min(angle,2*Math.PI-angle)<.08;
+  },canvasId);
+  await page.keyboard.press("ArrowRight");
+  await page.waitForFunction(function keyboardTurn(id){
+    const angle=Number(document.getElementById(id).dataset.orbitYaw);
+    return Math.abs(angle-Math.PI/12)<.08;
+  },canvasId);
+  await page.mouse.dblclick(bounds.x+bounds.width*.5,y);
+  await page.waitForFunction(function reset(id){
+    return Number(document.getElementById(id).dataset.orbitYaw)===0;
+  },canvasId);
+  assert.equal(await canvas.evaluate(function baseHidden(node){
+    return getComputedStyle(node.parentElement.querySelector(".holo-base")).display==="none";
+  }),true);
+  await page.emulateMedia({reducedMotion:"no-preference"});
+}
+
+async function testCreditsLink(page,selector) {
+  const link=page.locator(selector);
+  assert.equal(await link.isVisible(),true);
+  const popupPromise=page.context().waitForEvent("page");
+  await link.click();
+  const popup=await popupPromise;
+  try {
+    await popup.getByRole("heading",{name:"Credits & licenses"}).waitFor();
+    assert.equal(await popup.getByRole("link",{name:"skullvez"}).getAttribute("href"),"https://sketchfab.com/skullvez");
+    assert.equal(await popup.getByRole("link",{name:"Back to ID7M"}).count(),1);
+  } finally {
+    await popup.close();
+  }
+}
+
 async function testLoginDesign(page) {
   await waitForVisibleFace(page,"login-human-avatar","login-avatar-fallback");
+  await testCreditsLink(page,"#login-panel .credits-link");
   assert.equal(await page.locator('img[src*="id7m-real-portrait"],video[src*="id7m-idle"]').count(),0);
   assert.equal(await page.evaluate(noHorizontalOverflow),true);
   for(const viewport of [{width:1440,height:900},{width:1280,height:720}]){
@@ -183,6 +252,7 @@ async function testLoginDesign(page) {
     }),true);
   }
   await page.setViewportSize({width:1440,height:1000});
+  await testOrbitControls(page,"login-human-avatar");
   await page.screenshot({path:"agent-previews/login-desktop.png",fullPage:true});
   await page.setViewportSize({width:390,height:844});
   assert.equal(await page.evaluate(noHorizontalOverflow),true);
@@ -216,6 +286,8 @@ async function testVoiceConsole(page) {
     return status.includes("active")||status.includes("unavailable");
   });
   await waitForVisibleFace(page,"human-avatar","avatar-fallback");
+  await testCreditsLink(page,".sidebar-footer .credits-nav");
+  await testOrbitControls(page,"human-avatar");
   assert.equal(await page.locator("#portrait-test").count(),0);
   await page.locator("#voice-test").click();
   assert.equal(await page.locator("#voice-console").getAttribute("data-voice-state"),"speaking");

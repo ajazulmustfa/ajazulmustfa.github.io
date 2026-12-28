@@ -19,6 +19,19 @@ async function decodeTextureImage(){
 }
 
 const shapeNames=["AA","EE","IH","OH","OU","pp","EyeBlink_L","EyeBlink_R","smile"];
+// The projector and clipped neck share one world-space plane and camera.
+export const projector = Object.freeze({height:-1.02,radius:1.07,cameraPitch:.20});
+const tau=2*Math.PI;
+export function orbitAngle(angle,delta,width){
+  return ((angle+delta*tau/Math.max(1,width))%tau+tau)%tau;
+}
+const projectionSource = `
+vec3 pitch(vec3 p,float a){float c=cos(a),s=sin(a);return vec3(p.x,c*p.y-s*p.z,s*p.y+c*p.z);}
+vec4 project(vec3 p){
+  vec3 view=pitch(p,${projector.cameraPitch});
+  float scale=1.40*max(1.0,.94/uAspect);
+  return vec4(view.x/(scale*uAspect),view.y/scale,-view.z/3.0,1.0);
+}`;
 const vertexSource = `#version 300 es
 in vec3 aPosition;
 in vec3 aNormal;
@@ -31,14 +44,13 @@ out vec2 vUV;
 out vec3 vNormal;
 out vec3 vPosition;
 vec3 yaw(vec3 p,float a){float c=cos(a),s=sin(a);return vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z);}
-vec3 pitch(vec3 p,float a){float c=cos(a),s=sin(a);return vec3(p.x,c*p.y-s*p.z,s*p.y+c*p.z);}
+${projectionSource}
 void main(){
   vec3 p=aPosition;
   ${shapeNames.map(function morph(name,i){return "p+=m"+name+"*uWeights["+i+"];";}).join("\n")}
   p=yaw(pitch(p,uHead.y),uHead.x);
-  vNormal=yaw(pitch(aNormal,uHead.y),uHead.x);vUV=aUV;vPosition=p;
-  float scale=1.34*max(1.0,0.95/uAspect);
-  gl_Position=vec4(p.x/(scale*uAspect),p.y/scale,-p.z/3.0,1.0);
+  vNormal=pitch(yaw(pitch(aNormal,uHead.y),uHead.x),${projector.cameraPitch});vUV=aUV;vPosition=p;
+  gl_Position=project(p);
 }`;
 const fragmentSource = `#version 300 es
 precision highp float;
@@ -53,7 +65,9 @@ out vec4 color;
 void main(){
   // Texture is only a silhouette mask and monochrome detail; never draw skin colors.
   vec4 tex=texture(uTexture,vUV);
-  if(tex.a<0.35)discard;
+  if(tex.a<0.35||vPosition.y<${projector.height})discard;
+  // Fade into the opening instead of exposing the dangling underside.
+  float emergence=smoothstep(${projector.height},${projector.height+.13},vPosition.y);
   vec3 n=normalize(vNormal);
   float rim=pow(1.0-clamp(abs(n.z),0.0,1.0),2.0);
   float key=max(dot(n,normalize(vec3(-0.5,0.7,1.0))),0.0);
@@ -62,13 +76,35 @@ void main(){
   float stripe=.5+.5*sin(vPosition.y*125.0);
   vec3 tint=mix(uTint,vec3(.46,.28,1.0),smoothstep(.0,.9,vPosition.x)*.4);
   if(uWire>.5){
-    color=vec4(tint*(.52+.28*rim+.45*scan),.32+.34*rim+.22*scan);
+    color=vec4(tint*(.52+.28*rim+.45*scan),(.32+.34*rim+.22*scan)*emergence);
   }else{
     vec3 core=vec3(.016,.035,.07)+tint*(.10+.20*key)*(.38+.62*detail);
     core+=tint*(.24*rim+.025*stripe+.32*scan);
-    color=vec4(core,.99);
+    color=vec4(core,.99*emergence);
   }
 }`;
+
+// Two soft-edged concentric rings drawn in the same scene as the neck.
+const ringVertexSource=`#version 300 es
+uniform float uAspect;
+uniform float uRadius;
+uniform float uBand;
+out float vAcross;
+${projectionSource}
+void main(){
+  float angle=float(gl_VertexID/2)*6.28318530718/128.0;
+  vAcross=float(gl_VertexID%2)*2.0-1.0;
+  float radius=uRadius+vAcross*uBand;
+  gl_Position=project(vec3(cos(angle)*radius,${projector.height},sin(angle)*radius));
+}`;
+const ringFragmentSource=`#version 300 es
+precision highp float;
+in float vAcross;
+uniform vec3 uTint;
+uniform float uOpacity;
+out vec4 color;
+void main(){color=vec4(uTint,uOpacity*(1.0-smoothstep(0.0,1.0,abs(vAcross))));}
+`;
 
 function shader(gl,type,sourceCode) {
   const item=gl.createShader(type);
@@ -78,12 +114,28 @@ function shader(gl,type,sourceCode) {
   }
   return item;
 }
-function program(gl) {
-  const p=gl.createProgram(),vs=shader(gl,gl.VERTEX_SHADER,vertexSource),fs=shader(gl,gl.FRAGMENT_SHADER,fragmentSource);
+function program(gl,vertex=vertexSource,fragment=fragmentSource) {
+  const p=gl.createProgram(),vs=shader(gl,gl.VERTEX_SHADER,vertex),fs=shader(gl,gl.FRAGMENT_SHADER,fragment);
   gl.attachShader(p,vs);gl.attachShader(p,fs);gl.linkProgram(p);
   gl.deleteShader(vs);gl.deleteShader(fs);
   if(!gl.getProgramParameter(p,gl.LINK_STATUS)) throw new Error("3D shader could not link.");
   return p;
+}
+function createProjector(gl){
+  const p=program(gl,ringVertexSource,ringFragmentSource);
+  const uniforms=Object.fromEntries(["uAspect","uRadius","uBand","uTint","uOpacity"].map(function location(name){return [name,gl.getUniformLocation(p,name)];}));
+  return {p,uniforms,vao:gl.createVertexArray()};
+}
+function drawProjector(gl,ring,aspect,tint){
+  const u=ring.uniforms;
+  gl.useProgram(ring.p);gl.bindVertexArray(ring.vao);
+  gl.uniform1f(u.uAspect,aspect);gl.uniform3fv(u.uTint,tint);
+  gl.depthMask(false);
+  for(const [radius,band,opacity] of [[projector.radius,.10,.20],[projector.radius,.019,.95],[projector.radius-.09,.012,.54]]){
+    gl.uniform1f(u.uRadius,radius);gl.uniform1f(u.uBand,band);gl.uniform1f(u.uOpacity,opacity);
+    gl.drawArrays(gl.TRIANGLE_STRIP,0,258);
+  }
+  gl.depthMask(true);gl.bindVertexArray(null);
 }
 export function meshEdges(indices) {
   const pairs=new Set(),edges=[];
@@ -193,11 +245,12 @@ const labels={idle:"Standby",listening:"Listening",thinking:"Thinking",speaking:
 // Keep a drawable or fallback face visible throughout asynchronous initialization.
 export function setFaceDisplay(canvas,fallback,phase) {
   if(phase==="rendered"){
-    canvas.hidden=false;canvas.dataset.rendered="true";fallback.hidden=true;
+    canvas.hidden=false;canvas.dataset.rendered="true";canvas.tabIndex=0;fallback.hidden=true;
     return;
   }
   fallback.hidden=false;
   delete canvas.dataset.rendered;
+  canvas.tabIndex=-1;
   canvas.hidden=phase!=="loading";
 }
 function showFallback(canvas,fallback,renderStatus) {
@@ -212,10 +265,12 @@ async function initialize(canvas,fallback,panel,renderStatus,containers) {
   const [data]=await Promise.all([sharedModel(),sharedTextureImage()]);
   const p=program(gl);
   const mesh=meshBuffer(gl,p,data);
+  const ring=createProjector(gl);
   await loadTexture(gl);
   const uniforms=Object.fromEntries(["uAspect","uHead","uWeights[0]","uTexture","uTint","uTime","uWire"].map(function location(name){return [name,gl.getUniformLocation(p,name)];}));
   gl.useProgram(p);gl.uniform1i(uniforms.uTexture,0);gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.clearColor(0,0,0,0);
   let frame=0,visible=false,failed=false,lastDraw=-Infinity;
+  let orbitYaw=0,dragPointer=null,lastX=0;
   function shouldDraw(){return visible&&!document.hidden&&containers.every(function shown(node){return !node.hidden;})&&!failed;}
   function draw(now) {
     frame=0;if(!shouldDraw())return;
@@ -230,10 +285,12 @@ async function initialize(canvas,fallback,panel,renderStatus,containers) {
     gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     const state=hologramState(panel?.dataset.voiceState,panel?.dataset.chatBusy);
     const m=motionAt(now/1000,state,panel?.dataset.avatarViseme,reduced.matches);
+    gl.useProgram(p);
     gl.uniform3fv(uniforms.uTint,tints[state]);
     gl.uniform1f(uniforms.uTime,reduced.matches?0:now/1000);
     gl.uniform1f(uniforms.uAspect,w/h);
-    gl.uniform2f(uniforms.uHead,m.yaw,m.pitch);
+    gl.uniform2f(uniforms.uHead,orbitYaw+(dragPointer===null?m.yaw:0),m.pitch);
+    canvas.dataset.orbitYaw=orbitYaw.toFixed(5);
     gl.uniform1fv(uniforms["uWeights[0]"],m.weights);
     gl.bindVertexArray(mesh.vao);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,mesh.index);
@@ -245,11 +302,12 @@ async function initialize(canvas,fallback,panel,renderStatus,containers) {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,mesh.wire);
     gl.drawElements(gl.LINES,mesh.edgeCount,gl.UNSIGNED_SHORT,0);
     gl.depthMask(true);gl.bindVertexArray(null);
+    drawProjector(gl,ring,w/h,tints[state]);
     if(canvas.dataset.rendered!=="true"){
       // Do not dismiss the fallback until the first WebGL draw succeeds.
       if(gl.isContextLost()||gl.getError()!==gl.NO_ERROR){failed=true;fallbackView();return;}
       setFaceDisplay(canvas,fallback,"rendered");
-      if(renderStatus)renderStatus.textContent="Holographic face active · local 3D motion follows approximate browser voice timing.";
+      if(renderStatus)renderStatus.textContent="Holographic face active · drag to rotate 360° · approximate voice timing.";
     }
     if(!reduced.matches)frame=requestAnimationFrame(draw);
   }
@@ -257,6 +315,35 @@ async function initialize(canvas,fallback,panel,renderStatus,containers) {
     if(shouldDraw()&&!frame){lastDraw=-Infinity;frame=requestAnimationFrame(draw);}
     else if(!shouldDraw()&&frame){cancelAnimationFrame(frame);frame=0;}
   }
+  function beginOrbit(event){
+    if(dragPointer!==null||event.button!==0||canvas.dataset.rendered!=="true")return;
+    dragPointer=event.pointerId;lastX=event.clientX;
+    canvas.setPointerCapture(dragPointer);canvas.dataset.dragging="true";wake();
+  }
+  function moveOrbit(event){
+    if(event.pointerId!==dragPointer)return;
+    orbitYaw=orbitAngle(orbitYaw,event.clientX-lastX,canvas.getBoundingClientRect().width);
+    lastX=event.clientX;wake();
+  }
+  function endOrbit(event){
+    if(event.pointerId!==dragPointer)return;
+    dragPointer=null;delete canvas.dataset.dragging;wake();
+  }
+  function resetOrbit(){orbitYaw=0;wake();}
+  function keyboardOrbit(event){
+    if(event.key==="Home")resetOrbit();
+    else if(event.key==="ArrowLeft"||event.key==="ArrowRight"){
+      orbitYaw=orbitAngle(orbitYaw,event.key==="ArrowRight"?1:-1,24);wake();
+    }else return;
+    event.preventDefault();
+  }
+  canvas.addEventListener("pointerdown",beginOrbit);
+  canvas.addEventListener("pointermove",moveOrbit);
+  canvas.addEventListener("pointerup",endOrbit);
+  canvas.addEventListener("pointercancel",endOrbit);
+  canvas.addEventListener("lostpointercapture",endOrbit);
+  canvas.addEventListener("dblclick",resetOrbit);
+  canvas.addEventListener("keydown",keyboardOrbit);
   canvas.addEventListener("webglcontextlost",function contextLost(event){event.preventDefault();failed=true;wake();fallbackView();});
   const observer=new IntersectionObserver(function onIntersection(entries){visible=entries[0].isIntersecting;wake();});
   const mutations=new MutationObserver(wake);
