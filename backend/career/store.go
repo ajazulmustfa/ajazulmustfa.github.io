@@ -27,6 +27,7 @@ type Service struct {
 func New(pool *pgxpool.Pool) *Service {
 	return &Service{pool: pool, ai: AIConfigFromEnv(), aiClient: &http.Client{Timeout: 12 * time.Second, CheckRedirect: rejectRedirect}, boardClient: discoveryClient(), chatGate: make(chan struct{}, 1), wake: make(chan struct{}, 1)}
 }
+
 // NewWorkspace reuses job/AI functionality without the owner's mailbox,
 // employer submission keys, or automatic sending permissions.
 func NewWorkspace(pool *pgxpool.Pool) *Service {
