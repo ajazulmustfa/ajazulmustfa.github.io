@@ -4,39 +4,33 @@ async function startCat() {
 
   const mobile = matchMedia("(pointer: coarse)").matches;
   const modelURL = new URL("./maine-coon-cat-rigged.glb", import.meta.url).href;
-  const [THREE, { GLTFLoader }] = await Promise.all([
+  // Start the model transfer while the rendering modules are downloading.
+  const [THREE, { GLTFLoader }, modelBytes] = await Promise.all([
     import("https://esm.sh/three@0.170.0"),
     import("https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js"),
+    downloadCatModel(modelURL),
   ]);
-  const model = await new GLTFLoader().loadAsync(modelURL);
+  const model = await new GLTFLoader().parseAsync(modelBytes, new URL(".", modelURL).href);
 
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: !mobile });
+  const stageSize = mobile ? 200 : 260;
   renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1 : 1.5));
+  renderer.setSize(stageSize, stageSize);
   Object.assign(renderer.domElement.style, {
     position: "fixed",
-    inset: "0",
+    left: "0",
+    top: "0",
     pointerEvents: "none",
     zIndex: "30",
+    willChange: "transform",
   });
   renderer.domElement.setAttribute("aria-hidden", "true");
   document.body.append(renderer.domElement);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 2000);
+  const halfStage = stageSize / 2;
+  const camera = new THREE.OrthographicCamera(-halfStage, halfStage, halfStage, -halfStage, .1, 2000);
   camera.position.z = 500;
-
-  function resize() {
-    renderer.setSize(innerWidth, innerHeight);
-    Object.assign(camera, {
-      left: -innerWidth / 2,
-      right: innerWidth / 2,
-      top: innerHeight / 2,
-      bottom: -innerHeight / 2,
-    });
-    camera.updateProjectionMatrix();
-  }
-  resize();
-  addEventListener("resize", resize);
 
   scene.add(new THREE.HemisphereLight(0xdffaff, 0x26364a, 2));
   const light = new THREE.DirectionalLight(0x77ddff, 3);
@@ -76,21 +70,40 @@ async function startCat() {
 
     const action = mixer.clipAction(clip);
     if (action === currentAction) return;
-    currentAction?.fadeOut(.25);
-    action.reset().fadeIn(.25).play();
+    currentAction?.fadeOut(.15);
+    action.reset().setEffectiveTimeScale(name === "run" ? 1.25 : name === "walk" ? 1.15 : 1).fadeIn(.15).play();
     currentAction = action;
   }
 
-  let x = innerWidth / 2 - 100;
-  let y = -innerHeight / 2 + 100;
+  let x = clampCatAxis(innerWidth / 2 - 100, innerWidth);
+  let y = clampCatAxis(-innerHeight / 2 + 100, innerHeight);
   let targetX = x;
   let targetY = y;
   let lastMovement = performance.now();
   let reactionUntil = 0;
 
+  let lastTransform = "";
+  function placeCanvas() {
+    const transform = catCanvasTransform(x, y, innerWidth, innerHeight, stageSize);
+    if (transform !== lastTransform) {
+      renderer.domElement.style.transform = transform;
+      lastTransform = transform;
+    }
+  }
+
+  function resize() {
+    x = clampCatAxis(x, innerWidth);
+    y = clampCatAxis(y, innerHeight);
+    targetX = clampCatAxis(targetX, innerWidth);
+    targetY = clampCatAxis(targetY, innerHeight);
+    placeCanvas();
+  }
+  placeCanvas();
+  addEventListener("resize", resize);
+
   function follow(event) {
-    targetX = Math.max(-innerWidth / 2 + 75, Math.min(innerWidth / 2 - 75, event.clientX - innerWidth / 2 - 65));
-    targetY = Math.max(-innerHeight / 2 + 75, Math.min(innerHeight / 2 - 75, innerHeight / 2 - event.clientY - 45));
+    targetX = clampCatAxis(event.clientX - innerWidth / 2 - 65, innerWidth);
+    targetY = clampCatAxis(innerHeight / 2 - event.clientY - 45, innerHeight);
     lastMovement = performance.now();
   }
 
@@ -111,16 +124,18 @@ async function startCat() {
       previousFrame = now;
       return;
     }
-    if (mobile && now - previousFrame < 32) return;
-
-    const delta = Math.min((now - previousFrame) / 1000, .05);
-    previousFrame = now;
     const dx = targetX - x;
     const dy = targetY - y;
     const distance = Math.hypot(dx, dy);
+    const active = distance > 35 || now < reactionUntil;
+    // Render less frequently while stationary, but react immediately to the pointer.
+    if (!active && now - previousFrame < 32) return;
+
+    const delta = Math.min((now - previousFrame) / 1000, .1);
+    previousFrame = now;
 
     if (distance > 35) {
-      const step = Math.min(distance - 35, (distance > 180 ? 240 : 100) * delta);
+      const step = catTravelStep(distance, delta);
       x += dx / distance * step;
       y += dy / distance * step;
       const direction = dx > 0 ? Math.PI / 2 : -Math.PI / 2;
@@ -134,11 +149,36 @@ async function startCat() {
     else if (now - lastMovement > 12000) play("sleep");
     else play("idle");
 
-    position.position.set(x, y, 0);
+    placeCanvas();
     mixer.update(delta);
     renderer.render(scene, camera);
   }
+  // Reset elapsed time when coming back from a hidden tab.
+  function resetFrameClock() {
+    previousFrame = performance.now();
+  }
+  document.addEventListener("visibilitychange", resetFrameClock);
   renderer.setAnimationLoop(animateFrame);
+}
+
+async function downloadCatModel(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error("Cat model download failed");
+  return response.arrayBuffer();
+}
+
+export function clampCatAxis(value, viewportSize) {
+  const extent = Math.max(0, viewportSize / 2 - 75);
+  return Math.max(-extent, Math.min(extent, value));
+}
+
+export function catTravelStep(distance, delta) {
+  return Math.max(0, Math.min(distance - 35, (distance > 180 ? 520 : 220) * delta));
+}
+
+export function catCanvasTransform(x, y, width, height, stageSize) {
+  return "translate3d(" + (width / 2 + x - stageSize / 2) + "px, " +
+    (height / 2 - y - stageSize / 2) + "px, 0)";
 }
 
 function findAnimation(animations, name) {
@@ -151,4 +191,6 @@ function reportCatError(error) {
   console.warn("3D companion unavailable:", error.message);
 }
 
-startCat().catch(reportCatError);
+if (typeof document !== "undefined" && typeof matchMedia === "function") {
+  startCat().catch(reportCatError);
+}
