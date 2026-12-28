@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="../css/agent-command.css">
   <script src="../js/config.js"></script>
   <script type="module" src="../js/agent.js"></script>
-  <script type="module" src="../js/human-avatar.js"></script>
+  <script type="module" src="../js/robot-avatar.js"></script>
 </head>
 <body>
   <main>
@@ -34,7 +34,7 @@
         <div class="mascot-stage">
           <div class="holo-field" aria-hidden="true"><div class="holo-orbit"></div><div class="holo-orbit holo-orbit-inner"></div><div class="holo-base"></div></div>
           <div id="login-avatar-fallback" class="holo-fallback" aria-hidden="true"><span class="holo-mask"><i></i><i></i></span></div>
-          <canvas id="login-human-avatar" class="human-avatar holo-canvas" hidden role="img" aria-label="ID7M hologram. Drag or use arrow keys to rotate; double-click or Home to reset."></canvas>
+          <canvas id="login-robot-avatar" class="robot-avatar holo-canvas" hidden role="img" aria-label="ID7M robot. Drag or use arrow keys to rotate; double-click or Home to reset."></canvas>
           <span class="holo-rotate-hint" aria-hidden="true">Drag to rotate 360°</span>
           
         </div>
@@ -52,10 +52,7 @@
         <button id="login-button" type="submit" disabled>Sign in</button>
       </form>
       <p id="status" class="status" role="status" aria-live="polite">Checking API configuration…</p>
-      <div class="login-utility">
-        <a href="../" class="back">← Back to portfolio</a>
-        <a class="credits-link" href="./credits.html" target="_blank" rel="noopener noreferrer">Credits &amp; licenses</a>
-      </div>
+      <a href="../" class="back">← Back to portfolio</a>
       </div>
     </section>
 
@@ -89,9 +86,6 @@
           </button>
         </nav>
         <div class="sidebar-footer">
-          <a class="nav-link credits-nav" href="./credits.html" target="_blank" rel="noopener noreferrer" aria-label="Credits &amp; licenses" title="Credits &amp; licenses">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg><span>Credits</span>
-          </a>
           <a class="nav-link" href="../" aria-label="Back to portfolio" title="Back to portfolio">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg><span>Portfolio</span>
           </a>
@@ -114,8 +108,8 @@
             <section class="panel voice-console" id="voice-console" aria-labelledby="voice-title" data-voice-state="idle" data-chat-busy="false" data-holo-state="idle">
               <div class="portrait-stage">
                 <div class="holo-field" aria-hidden="true"><div class="holo-orbit"></div><div class="holo-orbit holo-orbit-inner"></div><div class="holo-base"></div></div>
-                <div id="avatar-fallback" class="holo-fallback" role="img" aria-label="ID7M holographic mask"><span class="holo-mask"><i></i><i></i></span></div>
-                <canvas id="human-avatar" class="human-avatar holo-canvas" hidden role="img" aria-label="Animated ID7M hologram. Drag or use arrow keys to rotate; double-click or Home to reset."></canvas>
+                <div id="avatar-fallback" class="holo-fallback" role="img" aria-label="ID7M robotic visor"><span class="holo-mask"><i></i><i></i></span></div>
+                <canvas id="robot-avatar" class="robot-avatar holo-canvas" hidden role="img" aria-label="Animated ID7M robot. Drag or use arrow keys to rotate; double-click or Home to reset."></canvas>
                 <span id="holo-state" class="holo-state"><span></span> Standby</span>
                 
                 <div class="voice-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -144,8 +138,8 @@
                   <div class="voice-transcript-field"><input id="voice-transcript" type="text" maxlength="2500" autocomplete="off" placeholder="Your words appear here…"><button id="voice-use" class="secondary" type="button" disabled>Continue</button></div>
                 </div>
                 <p class="voice-status" id="voice-status" role="status" aria-live="polite">Voice is ready when supported by your browser.</p>
-                <p class="avatar-render-status muted" id="avatar-render-status" role="status">Loading holographic face…</p>
-                <p class="voice-privacy muted">Mic access is optional. Facial motion runs locally and follows approximate browser speech timing.</p>
+                <p class="avatar-render-status muted" id="avatar-render-status" role="status">Loading 3D robot…</p>
+                <p class="voice-privacy muted">Mic access is optional. Robot LEDs animate locally using approximate browser speech timing.</p>
               </div>
             </section>
             <div class="agent-grid">

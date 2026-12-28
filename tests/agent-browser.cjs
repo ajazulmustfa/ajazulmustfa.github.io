@@ -177,7 +177,7 @@ async function testOrbitControls(page,canvasId) {
     const gl=document.createElement("canvas").getContext("webgl2");
     if(!gl)return false;
     gl.getExtension("WEBGL_lose_context")?.loseContext();
-    return typeof DecompressionStream!=="undefined";
+    return true;
   });
   if(!supported){
     console.log("WebGL2 unavailable; existing visible fallback checks apply.");
@@ -224,24 +224,9 @@ async function testOrbitControls(page,canvasId) {
   await page.emulateMedia({reducedMotion:"no-preference"});
 }
 
-async function testCreditsLink(page,selector) {
-  const link=page.locator(selector);
-  assert.equal(await link.isVisible(),true);
-  const popupPromise=page.context().waitForEvent("page");
-  await link.click();
-  const popup=await popupPromise;
-  try {
-    await popup.getByRole("heading",{name:"Credits & licenses"}).waitFor();
-    assert.equal(await popup.getByRole("link",{name:"skullvez"}).getAttribute("href"),"https://sketchfab.com/skullvez");
-    assert.equal(await popup.getByRole("link",{name:"Back to ID7M"}).count(),1);
-  } finally {
-    await popup.close();
-  }
-}
-
 async function testLoginDesign(page) {
-  await waitForVisibleFace(page,"login-human-avatar","login-avatar-fallback");
-  await testCreditsLink(page,"#login-panel .credits-link");
+  await waitForVisibleFace(page,"login-robot-avatar","login-avatar-fallback");
+  assert.equal(await page.locator('a[href$="credits.html"],script[src*="human-avatar"]').count(),0);
   assert.equal(await page.locator('img[src*="id7m-real-portrait"],video[src*="id7m-idle"]').count(),0);
   assert.equal(await page.evaluate(noHorizontalOverflow),true);
   for(const viewport of [{width:1440,height:900},{width:1280,height:720}]){
@@ -252,11 +237,11 @@ async function testLoginDesign(page) {
     }),true);
   }
   await page.setViewportSize({width:1440,height:1000});
-  await testOrbitControls(page,"login-human-avatar");
+  await testOrbitControls(page,"login-robot-avatar");
   await page.screenshot({path:"agent-previews/login-desktop.png",fullPage:true});
   await page.setViewportSize({width:390,height:844});
   assert.equal(await page.evaluate(noHorizontalOverflow),true);
-  await waitForVisibleFace(page,"login-human-avatar","login-avatar-fallback");
+  await waitForVisibleFace(page,"login-robot-avatar","login-avatar-fallback");
   assert.equal(await page.locator("#login-button").isVisible(),true);
   await page.screenshot({path:"agent-previews/login-mobile.png",fullPage:true});
   await page.setViewportSize({width:1440,height:1000});
@@ -285,9 +270,9 @@ async function testVoiceConsole(page) {
     const status=document.getElementById("avatar-render-status").textContent;
     return status.includes("active")||status.includes("unavailable");
   });
-  await waitForVisibleFace(page,"human-avatar","avatar-fallback");
-  await testCreditsLink(page,".sidebar-footer .credits-nav");
-  await testOrbitControls(page,"human-avatar");
+  await waitForVisibleFace(page,"robot-avatar","avatar-fallback");
+  assert.equal(await page.locator('a[href$="credits.html"],script[src*="human-avatar"]').count(),0);
+  await testOrbitControls(page,"robot-avatar");
   assert.equal(await page.locator("#portrait-test").count(),0);
   await page.locator("#voice-test").click();
   assert.equal(await page.locator("#voice-console").getAttribute("data-voice-state"),"speaking");
@@ -367,7 +352,7 @@ async function testDashboard(page) {
   for(const viewport of [{width:1440,height:900},{width:1280,height:720}]){
     await page.setViewportSize(viewport);
     assert.equal(await page.evaluate(function fits(){return document.documentElement.scrollHeight<=innerHeight+2;}),true);
-    await waitForVisibleFace(page,"human-avatar","avatar-fallback");
+    await waitForVisibleFace(page,"robot-avatar","avatar-fallback");
   }
   await page.setViewportSize({width:1440,height:1000});
   await page.screenshot({ path: "agent-previews/desktop.png", fullPage: true });
