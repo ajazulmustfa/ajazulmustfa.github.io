@@ -1,4 +1,4 @@
-/* Command center — Ally portrait, adapted from skullvez. */
+/* Command center — Original ID7M robot. */
 :root { --accent:#8de5ed; --muted:#a4b7c9; --border:#293e54; --surface:#111d2d; --surface-raised:#16263a; --sidebar:#0b1523; color:#e8f2ff; background:#07111c; }
 .workspace { background:radial-gradient(ellipse at 48% 0%,#142c44 0,transparent 55%),#08131f; }
 .workspace-header { background:#0b1725; }
@@ -64,17 +64,17 @@ input, select, textarea,.composer-field { background:#0b1928; border-color:#3048
 @media(prefers-reduced-motion:reduce) { .voice-console .voice-wave i { animation:none!important; } }
 
 
-/* Ally WebGL face is a licensed model; static portrait is a fallback. */
-.human-avatar { position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:pan-y; }
-.portrait-stage:has(.human-avatar:not([hidden])) { min-height:390px; }
-.portrait-stage:has(.human-avatar:not([hidden])) .portrait-frame { opacity:.44; pointer-events:none; }
+/* Locally generated WebGL robot; CSS visor is a fallback. */
+.robot-avatar { position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:pan-y; }
+.portrait-stage:has(.robot-avatar:not([hidden])) { min-height:390px; }
+.portrait-stage:has(.robot-avatar:not([hidden])) .portrait-frame { opacity:.44; pointer-events:none; }
 .avatar-render-status { font-size:12px; color:#a0d4df; }
-@media(max-width:760px) { .portrait-stage:has(.human-avatar:not([hidden])) { min-height:0; height:320px; } }
+@media(max-width:760px) { .portrait-stage:has(.robot-avatar:not([hidden])) { min-height:0; height:320px; } }
 
 
 /* Compact portrait and quiet, focused controls. */
 .voice-console {grid-template-columns:minmax(250px,340px) minmax(0,1fr);gap:24px;background:linear-gradient(120deg,#101b2b,#102130);border-color:#2d4a60;}
-.portrait-stage,.portrait-stage:has(.human-avatar:not([hidden])) {min-height:330px;background:radial-gradient(ellipse at 50% 43%,#28475e 0,#132537 50%,#0b1928 85%);}
+.portrait-stage,.portrait-stage:has(.robot-avatar:not([hidden])) {min-height:330px;background:radial-gradient(ellipse at 50% 43%,#28475e 0,#132537 50%,#0b1928 85%);}
 .ai-portrait {width:100%;height:100%;max-width:340px;object-fit:contain;mask-image:none;}
 .portrait-frame {width:min(78%,270px);opacity:.34;}
 .voice-controls {gap:12px;padding:22px 24px 22px 0;}
@@ -83,11 +83,11 @@ input, select, textarea,.composer-field { background:#0b1928; border-color:#3048
 .login-avatar {object-fit:contain;}
 @media(max-width:760px) {
  .voice-console {grid-template-columns:minmax(0,1fr);gap:0;}
- .portrait-stage,.portrait-stage:has(.human-avatar:not([hidden])) {min-height:0;height:300px;}
+ .portrait-stage,.portrait-stage:has(.robot-avatar:not([hidden])) {min-height:0;height:300px;}
  .voice-controls {padding:18px;}
 }
 
-.human-avatar[hidden],.ai-portrait[hidden] {display:none!important;}
+.robot-avatar[hidden],.ai-portrait[hidden] {display:none!important;}
 
 /* Secure restore shows only a generic shell, never cached private data. */
 .restore-screen {min-height:100dvh;display:grid;align-content:center;justify-items:center;gap:18px;color:var(--muted);}
@@ -95,7 +95,7 @@ input, select, textarea,.composer-field { background:#0b1928; border-color:#3048
 @keyframes restore-spin {to{transform:rotate(360deg);}}
 .login-visual .mascot-stage {height:clamp(235px,35vh,310px);min-height:0;isolation:isolate;}
 .login-visual .mascot-stage::before {content:"";position:absolute;inset:8% 16%;border:1px solid #6fcce74d;border-radius:50%;box-shadow:0 0 36px #6fcce73a;animation:portrait-pulse 5s ease-in-out infinite;}
-.login-human-avatar {z-index:1;}
+.login-robot-avatar {z-index:1;}
 .login-avatar[hidden] {display:none!important;}
 .login-avatar:not([hidden]) {animation:portrait-float 5s ease-in-out infinite;}
 @keyframes portrait-pulse {50%{opacity:.45;transform:scale(1.05);}}
@@ -112,7 +112,7 @@ input, select, textarea,.composer-field { background:#0b1928; border-color:#3048
  #agent-view > .intro .eyebrow,#agent-view > .intro .muted {display:none;}
  #agent-view > .intro h2 {font-size:24px;margin:0;}
  #agent-view .voice-console {grid-column:1;grid-row:2;display:flex;flex-direction:column;gap:0;margin:0;min-height:0;overflow:auto;}
- #agent-view .portrait-stage,#agent-view .portrait-stage:has(.human-avatar:not([hidden])) {flex:1 0 150px;min-height:150px;height:auto;max-height:300px;}
+ #agent-view .portrait-stage,#agent-view .portrait-stage:has(.robot-avatar:not([hidden])) {flex:1 0 150px;min-height:150px;height:auto;max-height:300px;}
  #agent-view .portrait-stage .ai-portrait {max-height:100%;width:auto;}
  #agent-view .portrait-frame {width:min(65%,180px);}
  #agent-view .voice-wave {bottom:6px;height:24px;padding:3px 9px;}
@@ -247,7 +247,7 @@ input, select, textarea,.composer-field { background:#0b1928; border-color:#3048
 .holo-mask i:first-child {left:16%;transform:rotate(8deg);}
 .holo-mask i:last-child {right:16%;transform:rotate(-8deg);}
 .holo-icon {flex:none;display:grid;place-items:center;width:42px;height:42px;border-radius:12px;background:radial-gradient(ellipse,#194459,#091727);border:1px solid #4787a1;}
-.holo-icon .holo-mask {width:68%;box-shadow:none;}
+.holo-icon .holo-mask {width:72%;border-width:2px;box-shadow:none;}
 .holo-state {position:absolute;left:12px;top:11px;z-index:2;display:flex;align-items:center;gap:6px;font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:#a4e6f4;background:#071322cf;border:1px solid #33596e;border-radius:20px;padding:6px 9px;pointer-events:none;}
 .holo-state span {width:6px;height:6px;border-radius:50%;background:currentColor;box-shadow:0 0 7px currentColor;}
 .voice-console[data-holo-state="thinking"] .holo-state {color:#c4adff;}
@@ -280,17 +280,3 @@ input, select, textarea,.composer-field { background:#0b1928; border-color:#3048
 .holo-rotate-hint {display:none;position:absolute;bottom:12px;left:50%;transform:translateX(-50%);z-index:2;white-space:nowrap;font-size:11px;letter-spacing:.03em;color:#a0cad9;pointer-events:none;}
 .mascot-stage:has(.holo-canvas[data-rendered="true"]) .holo-rotate-hint {display:block;}
 #agent-view .holo-canvas {height:calc(100% - 28px);}
-
-/* Keep license information one click away without crowding the avatar. */
-.login-utility {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;margin-top:20px;}
-#login-panel .login-utility .back {margin:0;}
-.credits-link {color:var(--muted);font-size:12px;}
-.credits-link:hover {color:var(--accent);text-decoration:underline;}
-.credits-nav {font-size:13px;}
-.credits-page {width:min(640px,100% - 32px);margin:clamp(24px,8vh,80px) auto;}
-.credits-page > .brand {display:inline-block;margin-bottom:18px;}
-.credits-panel {padding:clamp(20px,4vw,36px);}
-.credits-panel h1 {font-size:clamp(25px,5vw,34px);margin-bottom:22px;}
-.credits-panel h2 {font-size:18px;margin-bottom:10px;}
-.credits-panel p {line-height:1.6;color:var(--muted);margin:10px 0;}
-.credits-panel p a {color:var(--accent);text-decoration:underline;overflow-wrap:anywhere;}

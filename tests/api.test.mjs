@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, access } from "node:fs/promises";
 import { test } from "node:test";
 
 function getCallURL(call) {
@@ -787,16 +787,15 @@ test("recruiter JD is uploaded with multipart and invalid files never reach the 
 });
 
 
-test("avatar license credit remains accessible from login and dashboard", async function testAvatarCredits() {
+test("ID7M loads only original procedural robot artwork", async function testOriginalAvatar() {
   const agent = await readFile(new URL("../frontend/agent/index.html", import.meta.url), "utf8");
-  const credits = await readFile(new URL("../frontend/agent/credits.html", import.meta.url), "utf8");
-  assert.equal((agent.match(/href="\.\/credits\.html"/g) || []).length, 2);
-  assert.doesNotMatch(agent, /class="avatar-credit"/);
-  assert.match(credits, /Ally Pretty Beautiful Face Head Model With Hair/);
-  assert.match(credits, /sketchfab\.com\/skullvez/);
-  assert.match(credits, /b579aa8891654634bb990108009808b8/);
-  assert.match(credits, /Creative Commons Attribution \(CC BY\)/);
-  assert.match(credits, /creativecommons\.org\/licenses\//);
-  assert.match(credits, /Adapted for ID7M/);
-  assert.match(credits, /href="\.\/".*Back to ID7M/);
+  assert.match(agent, /src="\.\.\/js\/robot-avatar\.js"/);
+  assert.match(agent, /id="login-robot-avatar"/);
+  assert.match(agent, /id="robot-avatar"/);
+  assert.doesNotMatch(agent, /ally-|sketchfab|credits\.html|human-avatar/i);
+  const robot = await readFile(new URL("../frontend/js/robot-avatar.js", import.meta.url), "utf8");
+  assert.doesNotMatch(robot, /fetch\s*\(|https?:\/\/|import\s+.*from|\.bin\.gz|\.webp/);
+  for (const path of ["js/human-avatar.js","assets/ally-head.bin.gz","assets/ally-preview.webp","assets/ally-texture.webp","agent/credits.html"]) {
+    await assert.rejects(access(new URL("../frontend/"+path,import.meta.url)),{code:"ENOENT"});
+  }
 });
