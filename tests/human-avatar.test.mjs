@@ -29,5 +29,24 @@ test("Ally geometry includes real viseme and eye-blink morphs",async function te
     assert.equal(avatar.motionAt(.25,"idle","rest",true).yaw,0);
     assert.ok(avatar.motionAt(.25,"idle","open").weights.slice(0,6).every(function zero(v){return v===0;}));
     assert.throws(function invalid(){avatar.decodeMesh(bytes.slice(0,20));});
+    const edges=avatar.meshEdges(mesh.indices);
+    assert.ok(edges.length>0 && edges.length<=mesh.indices.length*2);
+    assert.ok(edges.every(function validEdge(i){return i<mesh.vertices.length/8;}));
+    assert.equal(avatar.hologramState("idle","true"),"thinking");
+    assert.equal(avatar.hologramState("idle","false"),"idle");
+    assert.equal(avatar.hologramState("speaking","true"),"speaking");
+    assert.equal(avatar.hologramState("listening","true"),"listening");
+
   } finally { delete globalThis.document; delete globalThis.matchMedia; }
+});
+
+
+
+test("holographic wireframe deduplicates shared and degenerate edges",async function testEdges(){
+  globalThis.document={getElementById(){return null;}};
+  globalThis.matchMedia=function matchMedia(){return {matches:false};};
+  try {
+    const {meshEdges}=await import("../frontend/js/human-avatar.js");
+    assert.deepEqual(Array.from(meshEdges([0,1,2,2,1,3,3,3,3])),[0,1,1,2,0,2,1,3,2,3]);
+  } finally {delete globalThis.document;delete globalThis.matchMedia;}
 });
