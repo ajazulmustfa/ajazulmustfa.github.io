@@ -80,8 +80,6 @@ input, select, textarea,.composer-field { background:#0b1928; border-color:#3048
 .voice-controls {gap:12px;padding:22px 24px 22px 0;}
 .voice-identity h3 {font-size:clamp(26px,3vw,34px);margin:4px 0 6px;}
 .voice-wave {bottom:12px;height:32px;}
-.avatar-credit {font-size:11px;color:var(--muted);}
-.avatar-credit a {color:#a3e5f4;}
 .login-avatar {object-fit:contain;}
 @media(max-width:760px) {
  .voice-console {grid-template-columns:minmax(0,1fr);gap:0;}
@@ -127,7 +125,7 @@ input, select, textarea,.composer-field { background:#0b1928; border-color:#3048
  #agent-view .voice-preferences {gap:7px;}
  #agent-view .voice-preferences select {padding:5px;}
  #agent-view .voice-transcript-field input {padding:7px;}
- #agent-view .voice-privacy,#agent-view .avatar-credit,#agent-view .avatar-render-status {font-size:10px;line-height:1.35;}
+ #agent-view .voice-privacy,#agent-view .avatar-render-status {font-size:10px;line-height:1.35;}
  #agent-view .voice-status {font-size:11px;min-height:0;}
  #agent-view .agent-grid {grid-column:2;grid-row:2;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(96px,23%);gap:10px;min-height:0;}
  #agent-view .chat-panel,#agent-view .activity-panel {min-height:0;padding:14px;overflow:auto;}
@@ -282,3 +280,17 @@ input, select, textarea,.composer-field { background:#0b1928; border-color:#3048
 .holo-rotate-hint {display:none;position:absolute;bottom:12px;left:50%;transform:translateX(-50%);z-index:2;white-space:nowrap;font-size:11px;letter-spacing:.03em;color:#a0cad9;pointer-events:none;}
 .mascot-stage:has(.holo-canvas[data-rendered="true"]) .holo-rotate-hint {display:block;}
 #agent-view .holo-canvas {height:calc(100% - 28px);}
+
+/* Keep license information one click away without crowding the avatar. */
+.login-utility {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;margin-top:20px;}
+#login-panel .login-utility .back {margin:0;}
+.credits-link {color:var(--muted);font-size:12px;}
+.credits-link:hover {color:var(--accent);text-decoration:underline;}
+.credits-nav {font-size:13px;}
+.credits-page {width:min(640px,100% - 32px);margin:clamp(24px,8vh,80px) auto;}
+.credits-page > .brand {display:inline-block;margin-bottom:18px;}
+.credits-panel {padding:clamp(20px,4vw,36px);}
+.credits-panel h1 {font-size:clamp(25px,5vw,34px);margin-bottom:22px;}
+.credits-panel h2 {font-size:18px;margin-bottom:10px;}
+.credits-panel p {line-height:1.6;color:var(--muted);margin:10px 0;}
+.credits-panel p a {color:var(--accent);text-decoration:underline;overflow-wrap:anywhere;}

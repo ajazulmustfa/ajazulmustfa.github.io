@@ -786,3 +786,17 @@ test("recruiter JD is uploaded with multipart and invalid files never reach the 
   assert.deepEqual(JSON.parse(calls[1].options.body), inquiry);
 });
 
+
+test("avatar license credit remains accessible from login and dashboard", async function testAvatarCredits() {
+  const agent = await readFile(new URL("../frontend/agent/index.html", import.meta.url), "utf8");
+  const credits = await readFile(new URL("../frontend/agent/credits.html", import.meta.url), "utf8");
+  assert.equal((agent.match(/href="\.\/credits\.html"/g) || []).length, 2);
+  assert.doesNotMatch(agent, /class="avatar-credit"/);
+  assert.match(credits, /Ally Pretty Beautiful Face Head Model With Hair/);
+  assert.match(credits, /sketchfab\.com\/skullvez/);
+  assert.match(credits, /b579aa8891654634bb990108009808b8/);
+  assert.match(credits, /Creative Commons Attribution \(CC BY\)/);
+  assert.match(credits, /creativecommons\.org\/licenses\//);
+  assert.match(credits, /Adapted for ID7M/);
+  assert.match(credits, /href="\.\/".*Back to ID7M/);
+});

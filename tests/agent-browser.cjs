@@ -224,8 +224,24 @@ async function testOrbitControls(page,canvasId) {
   await page.emulateMedia({reducedMotion:"no-preference"});
 }
 
+async function testCreditsLink(page,selector) {
+  const link=page.locator(selector);
+  assert.equal(await link.isVisible(),true);
+  const popupPromise=page.context().waitForEvent("page");
+  await link.click();
+  const popup=await popupPromise;
+  try {
+    await popup.getByRole("heading",{name:"Credits & licenses"}).waitFor();
+    assert.equal(await popup.getByRole("link",{name:"skullvez"}).getAttribute("href"),"https://sketchfab.com/skullvez");
+    assert.equal(await popup.getByRole("link",{name:"Back to ID7M"}).count(),1);
+  } finally {
+    await popup.close();
+  }
+}
+
 async function testLoginDesign(page) {
   await waitForVisibleFace(page,"login-human-avatar","login-avatar-fallback");
+  await testCreditsLink(page,"#login-panel .credits-link");
   assert.equal(await page.locator('img[src*="id7m-real-portrait"],video[src*="id7m-idle"]').count(),0);
   assert.equal(await page.evaluate(noHorizontalOverflow),true);
   for(const viewport of [{width:1440,height:900},{width:1280,height:720}]){
@@ -270,6 +286,7 @@ async function testVoiceConsole(page) {
     return status.includes("active")||status.includes("unavailable");
   });
   await waitForVisibleFace(page,"human-avatar","avatar-fallback");
+  await testCreditsLink(page,".sidebar-footer .credits-nav");
   await testOrbitControls(page,"human-avatar");
   assert.equal(await page.locator("#portrait-test").count(),0);
   await page.locator("#voice-test").click();

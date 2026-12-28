@@ -52,8 +52,10 @@
         <button id="login-button" type="submit" disabled>Sign in</button>
       </form>
       <p id="status" class="status" role="status" aria-live="polite">Checking API configuration…</p>
-      <a href="../" class="back">← Back to portfolio</a>
-      <p class="avatar-credit">3D mesh: <a href="https://sketchfab.com/3d-models/ally-pretty-beautiful-face-head-model-with-hair-b579aa8891654634bb990108009808b8" target="_blank" rel="noopener noreferrer">Ally by skullvez</a> · CC BY (hologram adaptation)</p>
+      <div class="login-utility">
+        <a href="../" class="back">← Back to portfolio</a>
+        <a class="credits-link" href="./credits.html" target="_blank" rel="noopener noreferrer">Credits &amp; licenses</a>
+      </div>
       </div>
     </section>
 
@@ -87,6 +89,9 @@
           </button>
         </nav>
         <div class="sidebar-footer">
+          <a class="nav-link credits-nav" href="./credits.html" target="_blank" rel="noopener noreferrer" aria-label="Credits &amp; licenses" title="Credits &amp; licenses">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg><span>Credits</span>
+          </a>
           <a class="nav-link" href="../" aria-label="Back to portfolio" title="Back to portfolio">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg><span>Portfolio</span>
           </a>
@@ -140,7 +145,6 @@
                 </div>
                 <p class="voice-status" id="voice-status" role="status" aria-live="polite">Voice is ready when supported by your browser.</p>
                 <p class="avatar-render-status muted" id="avatar-render-status" role="status">Loading holographic face…</p>
-                <p class="avatar-credit">3D mesh: <a href="https://sketchfab.com/3d-models/ally-pretty-beautiful-face-head-model-with-hair-b579aa8891654634bb990108009808b8" target="_blank" rel="noopener noreferrer">Ally by skullvez</a> · CC BY (hologram adaptation)</p>
                 <p class="voice-privacy muted">Mic access is optional. Facial motion runs locally and follows approximate browser speech timing.</p>
               </div>
             </section>
